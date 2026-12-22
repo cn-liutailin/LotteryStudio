@@ -105,6 +105,11 @@ func run():
 		check(clean,"IconPark SVG raster at native size "+id)
 	main.open_session("STUDIO-DEMO","rehearsal",main.Core.event_template(),true)
 	await settle()
+	check(DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE),"Windows supports native file dialogs")
+	for save in [false,true]:
+		var dlg=main._file_dialog(save,"*.csv ; CSV","test.csv" if save else "","")
+		check(dlg.use_native_dialog and dlg.access==FileDialog.ACCESS_FILESYSTEM and dlg.file_mode==(FileDialog.FILE_MODE_SAVE_FILE if save else FileDialog.FILE_MODE_OPEN_FILE),"open / save native file picker")
+		dlg.queue_free()
 	var incoming:=Vector2i(1320,810)
 	root.size=incoming
 	await settle()

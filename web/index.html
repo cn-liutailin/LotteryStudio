@@ -33,12 +33,8 @@
 <label for="event">选择活动</label>
 <div class="event-picker"><select id="event" required disabled aria-describedby="state"><option value="">正在加载…</option></select></div>
 <div id="state" role="status"></div>
-<div class="roles">
-<label><input name="role" type="radio" value="student" checked>学生</label>
-<label><input name="role" type="radio" value="staff">教职工</label>
-</div>
 <label for="name">真实姓名</label><input type="text" id="name" placeholder="与校园卡一致" required maxlength="60" autocomplete="off">
-<label for="id" id="idlabel">学号</label><input type="text" id="id" inputmode="numeric" placeholder="10 位数字，前四位为入学年份" required maxlength="10" autocomplete="off">
+<label for="id" id="idlabel">学工号</label><input type="text" id="id" inputmode="numeric" placeholder="请输入 10 位数字" required maxlength="10" autocomplete="off">
 <label class="consent"><input type="checkbox" id="verified" required>我已核对信息，知悉兑奖需出示截图与本人校园卡。</label>
 <p class="warning" id="err" role="alert"></p>
 <button id="issue" disabled>生成抽奖凭证  →</button>

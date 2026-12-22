@@ -1,18 +1,15 @@
 "use strict";
 const Lottery = (() => {
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  function normalized(name, id, type, e) {
+  function normalized(name, id) {
     const clean = name.normalize("NFC").trim();
     const number = id.normalize("NFKC").trim();
     if (!clean || [...clean].length>60 || /[\x00-\x1f\x7f]/.test(clean)) throw Error("请按校园卡填写姓名。");
-    if (!["student","staff"].includes(type)) throw Error("请选择身份。");
-    if (!/^[0-9]{10}$/.test(number)) throw Error("请填写 10 位数字学工号，包括前四位年份。");
-    const year = Number(number.slice(0,4));
-    if (year<e.min_year || year>e.max_year) throw Error("请核对入学或入职年份，应在 "+e.min_year+" 至 "+e.max_year+" 年之间。");
-    return {name:clean,id:number,type};
+    if (!/^[0-9]{10}$/.test(number)) throw Error("请填写 10 位数字学工号。");
+    return {name:clean,id:number,type:"campus"};
   }
   async function issue(e, input, time=Date.now()) {
-    const {name,id,type} = normalized(input.name,input.id,input.type,e);
+    const {name,id,type} = normalized(input.name,input.id);
     if (!globalThis.crypto?.subtle) throw Error("此浏览器不支持安全摘要，请使用 HTTPS 在系统浏览器中打开。");
     const source = ["LS1",e.id,type,id].join("|");
     const raw = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(source)));
@@ -44,7 +41,7 @@ const Lottery = (() => {
     const list=config.events.filter(e=>e.status!=="draft");
     for (const e of list) {
       if(!/^[A-Z0-9][A-Z0-9_-]{2,47}$/.test(e.id) || seen.has(e.id) || typeof e.name!=="string" ||
-         !e.name.trim() || !Number.isInteger(e.min_year) || !Number.isInteger(e.max_year) ||
+         !e.name.trim() ||
          !(period(e.start)<period(e.end)) || (e.id!=="STUDIO-DEMO" && new URL(e.form_url).protocol!=="https:"))
         throw Error("活动配置不完整，请联系工作人员。");
       seen.add(e.id);

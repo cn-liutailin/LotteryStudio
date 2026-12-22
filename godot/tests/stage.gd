@@ -146,12 +146,38 @@ func run():
 		await process_frame
 		check(stage.layer.size.x>=stage.toy.size.x*1.6 and stage.layer.size.x<=4096,"supersampling "+str(dims))
 		check(stage.toy.size.x>=dims.y*0.61 and stage.toy.size.x<=dims.y*0.62 and is_equal_approx(stage.sc,dims.y/900.0),"screen-space scale "+str(dims))
-	main.view.mode="join"
-	main.view.qr=ImageTexture.create_from_image(Image.create(64,64,false,Image.FORMAT_RGBA8))
+	var old_mode=main.view.mode
+	main.show_join()
+	check(main.section==5 and main.view.mode==old_mode,"missing intro goes to settings without changing stage")
+	var first_image:=ImageTexture.create_from_image(Image.create(64,64,false,Image.FORMAT_RGBA8))
+	var second_image:=ImageTexture.create_from_image(Image.create(96,96,false,Image.FORMAT_RGBA8))
+	main.intro_images=[first_image,second_image]
+	main.show_join()
+	check(main.view.mode=="join" and main.view.qr==[first_image,second_image] and not main.view.has("codes"),"two image introduction")
+	main.intro_images[0]=second_image
+	check(main.view.qr[0]==first_image,"unpublished replacement stays private")
+	main.show_join()
+	check(main.view.qr[0]==second_image,"explicit publish picks up replacement")
 	stage.sync_frame(22.0)
 	check(not stage.toy.visible and stage.texture_filter==CanvasItem.TEXTURE_FILTER_NEAREST and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"QR bypasses 3D filters")
 	main.toggle_black()
 	stage.sync_frame(23.0)
 	check(not stage.toy.visible and not stage.backdrop.visible,"blackout also hides the background")
+	var origin:=OS.get_user_data_dir().path_join("legacy")
+	var dest:=OS.get_user_data_dir().path_join("portable-copy")
+	var event:=origin.path_join("live/event-MOCK")
+	DirAccess.make_dir_recursive_absolute(event)
+	for path in ["settings.cfg","live/event-MOCK/00000001.json","live/event-MOCK/00000001.json.bak","live/event-MOCK/00000002.json.tmp","logs.txt"]:
+		var file:=FileAccess.open(origin.path_join(path),FileAccess.WRITE)
+		file.store_string("fixture-"+path)
+		file.close()
+	check(main.Portable.prepare(dest,origin).is_empty(),"copy legacy profile")
+	for path in ["settings.cfg","live/event-MOCK/00000001.json","live/event-MOCK/00000001.json.bak","live/event-MOCK/00000002.json.tmp"]:
+		check(FileAccess.get_file_as_string(dest.path_join(path))=="fixture-"+path and FileAccess.file_exists(origin.path_join(path)),"source and target "+path)
+	check(not FileAccess.file_exists(dest.path_join("logs.txt")),"skip engine files")
+	var newer:=FileAccess.open(dest.path_join("settings.cfg"),FileAccess.WRITE)
+	newer.store_string("carried")
+	newer.close()
+	check(main.Portable.prepare(dest,origin).is_empty() and FileAccess.get_file_as_string(dest.path_join("settings.cfg"))=="carried","do not overwrite carried data")
 	print("STAGE ",count," checks, failures ",failures)
 	quit(1 if failures else 0)

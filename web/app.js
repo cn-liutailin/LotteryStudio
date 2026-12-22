@@ -8,7 +8,7 @@ const demo=()=>current()?.id===DEMO;
 
 async function load() {
   try {
-    const config=local ? {v:1,events:[{id:DEMO,name:"星愿之夜 · 演示场",status:"open",start:"2020-01-01 00:00:00",end:"2099-12-31 23:59:59",min_year:1900,max_year:2099,form_url:""}]} :
+    const config=local ? {v:1,events:[{id:DEMO,name:"星愿之夜 · 演示场",status:"open",start:"2020-01-01 00:00:00",end:"2099-12-31 23:59:59",form_url:""}]} :
       await (await fetch("./config/events.json",{cache:"no-store"})).json();
     list=Lottery.events(config);
     if(!list.length) throw Error("暂无活动。");
@@ -37,9 +37,6 @@ el("event").onchange=()=>{el("verified").checked=false;refresh()};
 el("form").oninput=ev=>{
   el("err").textContent="";
   if(ev.target!==el("verified")) el("verified").checked=false;
-  const staff=el("form").elements.role.value==="staff";
-  el("idlabel").textContent=staff?"工号":"学号";
-  el("id").placeholder="10 位数字，前四位为"+(staff?"入职":"入学")+"年份";
 };
 function drawQR(canvas,data) {
   const qr=qrcode(0,"M");
@@ -61,13 +58,13 @@ el("form").onsubmit=async ev=>{
   if(!e||Lottery.status(e)!=="开放报名") return refresh();
   busy=true;el("event").disabled=true;refresh();
   try{
-    ticket=await Lottery.issue(e,{type:el("form").elements.role.value,name:el("name").value,id:el("id").value});
+    ticket=await Lottery.issue(e,{name:el("name").value,id:el("id").value});
     const d=ticket.credential;
     el("title").textContent=e.name;
     el("number").textContent=d.ticket;
     el("badge").textContent=demo()?"演 示 凭 证   /   DEMO":"幸 运 凭 证   /   LUCKY TICKET";
     el("suffix").textContent=ticket.suffix;
-    el("person").textContent=[d.name,d.type==="student"?"学生":"教职工",d.id.slice(0,4)+"****"+d.id.slice(-2)].join("  ·  ");
+    el("person").textContent=[d.name,d.id.slice(0,4)+"****"+d.id.slice(-2)].join("  ·  ");
     el("json").value=JSON.stringify(d);
     el("qr").hidden=false;
     try{drawQR(el("qr"),ticket.qr);}catch{el("qr").hidden=true;}

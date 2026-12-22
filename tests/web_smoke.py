@@ -25,6 +25,9 @@ def main(root, playwright):
     for address in [url, Path("web/index.html").resolve().as_uri()]:
         page.goto(address)
         page.wait_for_selector("#issue:enabled")
+        assert page.locator('input[name="role"]').count()==0
+        assert page.locator("#idlabel").inner_text()=="学工号"
+        assert "年份" not in page.locator("#id").get_attribute("placeholder")
         page.fill("#name", "演示嘉宾 001")
         page.fill("#id", "2025000001")
         page.check("#verified")

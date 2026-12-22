@@ -57,13 +57,10 @@ static func validate(c, cfg: Dictionary) -> String:
 		return "凭证版本无效"
 	if c.get("event") != cfg.id:
 		return "活动不匹配"
-	if c.get("type") not in ["student","staff"]:
-		return "身份类型无效"
+	if c.get("type") not in ["campus","student","staff"]:
+		return "凭证格式无效"
 	if not matches(c.get("id"), "^[0-9]{10}\\z"):
 		return "学工号应为十位数字文本"
-	var year := int(c.id.left(4))
-	if year < int(cfg.min_year) or year > int(cfg.max_year):
-		return "入学或入职年份越界"
 	if not c.get("name") is String or c.name.strip_edges().is_empty() or c.name.length() > 60 or matches(c.name,".*[\\x00-\\x1f\\x7f]"):
 		return "姓名无效"
 	if typeof(c.get("ts")) not in [TYPE_FLOAT,TYPE_INT] or c.ts < 0 or c.ts > 9999999999999 or c.ts != floor(c.ts):
@@ -80,6 +77,5 @@ static func participant(c: Dictionary) -> Dictionary:
 static func demo_people(n := 1000) -> Array:
 	var list := []
 	for i in n:
-		var role := "staff" if i%5 == 0 else "student"
-		list.append(participant({"name":"演示嘉宾 %03d"%(i+1),"id":"2025%06d"%(i+1),"event":DEMO,"type":role}))
+		list.append(participant({"name":"演示嘉宾 %03d"%(i+1),"id":"2025%06d"%(i+1),"event":DEMO,"type":"campus"}))
 	return list

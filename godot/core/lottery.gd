@@ -23,15 +23,13 @@ func scheduled() -> bool:
 	return config.get("id","")==Codec.DEMO and config.get("demo_schedule",false)
 
 static func event_template() -> Dictionary:
-	return {"id":Codec.DEMO,"name":"星愿之夜 · 演示场","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","min_year":1900,"max_year":2099,"form_url":"","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+	return {"id":Codec.DEMO,"name":"星愿之夜 · 演示场","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
 
 static func check_config(cfg: Dictionary) -> String:
 	if not Codec.valid_event(cfg.id) or cfg.name.strip_edges().is_empty() or cfg.name.length() > 36:
 		return "活动名限 1–36 字，ID 限 3–48 位大写字母、数字、横线或下划线，首位为字母或数字"
 	if not Codec.date_valid(cfg.start) or not Codec.date_valid(cfg.end) or cfg.start >= cfg.end:
 		return "请检查起止时间，格式为 YYYY-MM-DD HH:MM:SS"
-	if int(cfg.min_year) < 1000 or int(cfg.max_year) > 9999 or int(cfg.min_year) > int(cfg.max_year):
-		return "请检查学工号年份"
 	if cfg.id != Codec.DEMO and not Codec.matches(cfg.form_url,"^https://[^ /?#]+/[^ ]*$"):
 		return "请填写完整的 HTTPS 问卷链接"
 	var names := {}
@@ -99,14 +97,14 @@ func locked() -> bool:
 func lock_pool(people: Array, source: String, excluded := 0) -> bool:
 	if locked() or people.is_empty() or config.is_empty():
 		return _fail("名单为空或已锁定")
-	var keys := {}
+	var campus_ids := {}
 	var codes := {}
 	var ids := PackedStringArray()
 	for p in people:
 		var check := Codec.identifiers(config.id,p.type,p.id)
-		if keys.has(p.key) or codes.has(p.display) or check.key != p.key or check.ticket != p.ticket:
+		if campus_ids.has(p.id) or codes.has(p.display) or check.key != p.key or check.ticket != p.ticket:
 			return _fail("名单重复或号码冲突")
-		keys[p.key] = true
+		campus_ids[p.id] = true
 		codes[p.display] = true
 		ids.append(p.key)
 	ids.sort()
@@ -202,14 +200,14 @@ func export_csv(path: String) -> bool:
 	if not f:
 		return false
 	f.store_string("\uFEFF")
-	f.store_csv_line(["活动","轮次","奖项","抽奖号","识别码","身份","姓名","学工号","开奖UTC","状态","处理UTC","依据"])
+	f.store_csv_line(["活动","轮次","奖项","抽奖号","识别码","姓名","学工号","开奖UTC","状态","处理UTC","依据"])
 	for k in winners:
 		var w = winners[k]
 		if not rounds[w.round-1].published:
 			continue
 		var p = pool[k]
 		var row := PackedStringArray()
-		for x in [config.id,w.round,config.prizes[w.prize].name,p.ticket,p.suffix,p.type,p.name,p.id,w.ts,w.state,w.changed,w.reason]:
+		for x in [config.id,w.round,config.prizes[w.prize].name,p.ticket,p.suffix,p.name,p.id,w.ts,w.state,w.changed,w.reason]:
 			row.append(safe_cell(x))
 		f.store_csv_line(row)
 	f.flush()

@@ -56,21 +56,21 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 			result.rejected.append([i+2,reason])
 			continue
 		var p := Codec.participant(c)
-		if seen.has(p.key):
-			if seen[p.key].name != p.name:
-				conflicts[p.key] = true
+		if seen.has(p.id):
+			if seen[p.id].name != p.name:
+				conflicts[p.id] = true
 			else:
 				result.duplicates += 1
-				result.rejected.append([i+2,"重复身份已合并"])
+				result.rejected.append([i+2,"学工号重复，保留首条有效凭证"])
 				continue
 		else:
-			seen[p.key] = p
+			seen[p.id] = p
 			p.lines = []
-		seen[p.key].lines.append(i+2)
+		seen[p.id].lines.append(i+2)
 	var shorts := {}
 	var long_codes := {}
 	for p in seen.values():
-		if conflicts.has(p.key):
+		if conflicts.has(p.id):
 			for line in p.lines:
 				result.rejected.append([line,"同一学工号姓名冲突，整组暂排除"])
 			result.conflicts += 1

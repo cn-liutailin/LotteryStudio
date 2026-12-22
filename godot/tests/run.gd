@@ -26,6 +26,25 @@ func _init():
 	var s=Core.new(work)
 	expect(s.setup(Core.event_template()),"setup")
 	expect(not s.draw(0,1),"block before lock")
+	# One campus number may only enter once, also across old LS1 formats.
+	var mixed=Importer.new()
+	mixed.headers=PackedStringArray(["time","ticket"])
+	var legacy:=[]
+	for kind in ["campus","staff","student"]:
+		var idnum:="0000112233"
+		var token={"v":1,"event":C.DEMO,"type":kind,"name":"样例甲","id":idnum,"ts":1001,"ticket":C.identifiers(C.DEMO,kind,idnum).ticket}
+		expect(C.validate(token,s.config)=="","valid format "+kind)
+		legacy.append(C.participant(token))
+		mixed.rows.append(["2026-01-01 10:00:00",JSON.stringify(token)])
+	var merged=mixed.process(s.config,1,0)
+	expect(merged.people.size()==1 and merged.duplicates==2 and merged.people[0].ticket==legacy[0].ticket,"one ID, first valid ticket")
+	expect(not s.lock_pool(legacy,"duplicate"),"refuse duplicate campus ID at lock")
+	var old=Core.new(work+"_old")
+	expect(old.setup(Core.event_template()) and old.lock_pool([legacy[1]],"old") and old.draw(0,1) and old.publish() and old.find(legacy[1].qr)==[legacy[1].key],"legacy QR")
+	mixed.rows[2][1]=mixed.rows[2][1].replace("样例甲","样例乙")
+	var conflict=mixed.process(s.config,1,0)
+	expect(conflict.conflicts==1 and conflict.people.is_empty() and conflict.rejected.size()==3,"cross-format names conflict")
+
 	var data=Importer.new()
 	expect(data.load_file(fixture+"rehearsal.csv")=="","CSV read")
 	var result=data.process(s.config,2,1)

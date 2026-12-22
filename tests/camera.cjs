@@ -14,8 +14,8 @@ function fixture(name, value, unit) {
   fs.writeFileSync(path.join(tmp, name + ".gif"), Buffer.from(code.createDataURL(unit, 4*unit).split(",")[1], "base64"));
 }
 (async () => {
-  const event = {id:"STUDIO-DEMO", min_year:1900, max_year:2099};
-  const data = {name:"测试", id:"2025000001", type:"staff"};
+  const event = {id:"STUDIO-DEMO"};
+  const data = {name:"测试", id:"2025000001"};
   const issued = await issue(event, data);
   fixture("valid", issued.qr, 12);
   fixture("other", (await issue({...event, id:"OTHER"}, data)).qr, 6);

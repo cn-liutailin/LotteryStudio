@@ -190,6 +190,56 @@ func _spark(surface:Control,at:Vector2,r:float,color:Color,angle:=0.0,points:=4,
 		surface.draw_polyline(vertices,INK,maxf(0.8,stroke*sc),true)
 	surface.draw_set_transform_matrix(tr)
 
+func _clock(at:Vector2,r:float):
+	# A small illustrated alarm clock keeps the third step distinct from both codes.
+	for side in [-1,1]:
+		var bell:=at+Vector2(side*0.75,-0.78)*r
+		_disc(self,bell,0.32*r,GOLD)
+		_disc(self,bell,0.32*r,INK,4)
+		var foot:=at+Vector2(side*0.64,0.97)*r
+		draw_line(at,foot,INK,0.12*r,true)
+		_disc(self,foot,r*0.06,INK)
+	_disc(self,at,r,THEMES[skin][0])
+	_disc(self,at,r,INK,4)
+	_disc(self,at,r*0.83,Color.WHITE)
+	_disc(self,at,r*0.83,INK,3)
+	for i in 12:
+		var axis:=Vector2.from_angle(TAU*i/12)
+		draw_line(at+axis*r*0.66,at+axis*r*0.75,INK,3.4,true)
+	draw_polyline(PackedVector2Array([at+Vector2(0,-0.5)*r,at,at+Vector2(0.36,0.19)*r]),INK,8,true)
+	_disc(self,at,0.08*r,GOLD)
+	_disc(self,at,0.08*r,INK,3)
+
+func _intro():
+	var pitch:=minf(465.0,w*0.294)
+	var width:=pitch-28
+	var qr_side:=minf(width-56,364)
+	var names:=["扫码领号","登记号码","等待开奖"]
+	var captions:=["截图保存，复制凭证","扫码粘贴凭证并提交","留意大屏中奖号码"]
+	var colors:=[GOLD,MINT,THEMES[skin][0]]
+	for i in 3:
+		var x:=cx+(i-1)*pitch
+		var center_y:=470.0
+		var box_h:=qr_side+188
+		var top:=center_y-box_h*0.5
+		_box(Rect2(x-width/2,top,width,box_h),Color.WHITE,32,3)
+		var badge:=Vector2(x-94,top+61)
+		_disc(self,badge,25,colors[i])
+		_disc(self,badge,25,INK,3)
+		_word(str(i+1),badge,29,INK,36)
+		_word(names[i],Vector2(x+31,top+61),40,INK,width-104)
+		var mid:=Vector2(x,center_y+10)
+		if i<2:
+			var qr:Texture2D=view.qr[i]
+			var pixels:=roundf(qr_side*sc)
+			var square:=Rect2((origin+mid*sc-Vector2.ONE*pixels/2).round(),Vector2.ONE*pixels)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+			draw_texture_rect(qr,square,false)
+			_transform()
+		else:
+			_clock(mid,qr_side*0.284)
+		_word(captions[i],Vector2(x,top+box_h-46),26,Color("665384"),width-25)
+
 func _draw_backdrop():
 	if view.is_empty() or view.get("black",false): return
 	backdrop.draw_rect(Rect2(Vector2.ZERO,size),Color.BLACK)
@@ -305,11 +355,7 @@ func _draw():
 		return
 	_transform()
 	if view.mode=="join":
-		_box(Rect2(cx-275,169,550,550),Color.WHITE,38,3)
-		var square:=Rect2((origin+Vector2(cx-252,192)*sc).round(),Vector2.ONE*roundf(504*sc))
-		draw_set_transform_matrix(Transform2D.IDENTITY)
-		draw_texture_rect(view.qr,square,false)
-		_transform()
+		_intro()
 	elif view.mode=="result":
 		if age>1.03 and age<1.8:
 			_ribbons(age,(age-1.03)/0.77)

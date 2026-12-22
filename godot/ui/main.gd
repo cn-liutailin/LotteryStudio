@@ -22,7 +22,12 @@ var sound:AudioStreamPlayer
 var muted := false
 var palette := 0
 var view := {"black":false}
-var join_texture: Texture2D
+const Portable=preload("res://core/portable.gd")
+const QR_NAMES:=["intro-claim.png","intro-register.png"]
+const QR_CAPTIONS:=["扫码领号","登记号码"]
+var intro_images:Array=[null,null]
+var data_root:=Portable.root()
+var last_directory:=""
 var prize := 0
 var selected_round := -1
 # A negative page means the whole published round. Page 0+ is an optional 10-up view.
@@ -63,13 +68,17 @@ func _ready():
 	theme.default_font=ui_font
 	theme.default_font_size=16
 	set_up_type()
+	var migration:=Portable.prepare(data_root,OS.get_user_data_dir() if OS.has_feature("template") else "")
+	if not migration.is_empty():
+		wrap_label(self,migration,20,DANGER)
+		return
 	if not claim_lock():
 		label(self,"已有工作台在使用数据目录，或当前目录无法写入。请关闭其他实例后重试。",22,DANGER)
 		return
-	settings.load("user://settings.cfg")
+	settings.load(data_root.path_join("settings.cfg"))
 	single_mode=settings.get_value("studio","single_mode",false)
 	# Reconstruct the activity index after migration, including a manually restored archive.
-	for dir in DirAccess.get_directories_at("user://live") if DirAccess.dir_exists_absolute("user://live") else []:
+	for dir in DirAccess.get_directories_at(data_root.path_join("live")) if DirAccess.dir_exists_absolute(data_root.path_join("live")) else []:
 		var eid:String = dir.trim_prefix("event_")
 		if dir.begins_with("event_") and Codec.valid_event(eid):
 			id_names[eid]=settings.get_value("studio","events",{}).get(eid,eid)
@@ -102,7 +111,7 @@ func _ready():
 		open_session(Codec.DEMO,"demo")
 
 func claim_lock() -> bool:
-	var lock:="user://writer"
+	var lock:=data_root.path_join("writer")
 	if DirAccess.dir_exists_absolute(lock):
 		var file := lock+"/pid"
 		if not FileAccess.file_exists(file):
@@ -125,8 +134,8 @@ func claim_lock() -> bool:
 
 func _exit_tree():
 	if owns_lock:
-		DirAccess.remove_absolute("user://writer/pid")
-		DirAccess.remove_absolute("user://writer")
+		DirAccess.remove_absolute(data_root.path_join("writer/pid"))
+		DirAccess.remove_absolute(data_root.path_join("writer"))
 
 func setup_screen():
 	screen=Window.new()
@@ -215,18 +224,26 @@ func confirm(title:String,msg:String,fn:Callable):
 		d.queue_free())
 	d.popup_centered(Vector2i(mini(490,int(size.x)-36),190))
 
-func choose(save:bool,filter:String,fn:Callable,default_file:=""):
+func _file_dialog(save:bool,filter:String,default_file:String,caption:String) -> FileDialog:
 	var d := FileDialog.new()
 	d.access=FileDialog.ACCESS_FILESYSTEM
 	d.file_mode=FileDialog.FILE_MODE_SAVE_FILE if save else FileDialog.FILE_MODE_OPEN_FILE
 	d.filters=PackedStringArray([filter])
-	d.title="保存文件" if save else "选择文件"
+	d.use_native_dialog=OS.get_name()=="Windows"
+	d.title=caption if caption else ("保存文件" if save else "选择文件")
 	d.theme=theme
 	d.exclusive=true
 	add_child(d)
-	d.current_dir=OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	d.current_dir=last_directory if not last_directory.is_empty() and DirAccess.dir_exists_absolute(last_directory) else OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
 	d.current_file=default_file
-	d.file_selected.connect(func(path):d.queue_free();fn.call(path))
+	return d
+
+func choose(save:bool,filter:String,fn:Callable,default_file:="",caption:=""):
+	var d:=_file_dialog(save,filter,default_file,caption)
+	d.file_selected.connect(func(path):
+		last_directory=path.get_base_dir()
+		d.queue_free()
+		fn.call(path))
 	d.canceled.connect(d.queue_free)
 	d.popup_centered_ratio(0.72)
 
@@ -249,11 +266,11 @@ func save_settings():
 	settings.set_value("studio","palette",palette)
 	settings.set_value("studio","low_motion",low_motion)
 	settings.set_value("studio","last",event_id if mode=="live" else Codec.DEMO)
-	if settings.save("user://settings.cfg")!=OK:
+	if settings.save(data_root.path_join("settings.cfg"))!=OK:
 		notify("偏好保存失败。活动流水独立保存",true)
 
 func storage_path(id:String,kind:String) -> String:
-	return "user://%s/event_%s"%[kind,id]
+	return data_root.path_join("%s/event_%s"%[kind,id])
 
 func open_session(id:String,kind:String,new_config:Dictionary={},fresh:=false):
 	var path:=storage_path(id,kind)
@@ -282,7 +299,7 @@ func open_session(id:String,kind:String,new_config:Dictionary={},fresh:=false):
 	active=next
 	event_id=id
 	mode=kind
-	join_texture=null
+	_load_intro()
 	prize=0
 	selected_round=-1
 	page=-1
@@ -466,7 +483,7 @@ func toggle_black():
 	notify("大屏已黑屏，按 F9 恢复" if view.black else "已恢复演出画面")
 
 func open_data():
-	OS.shell_open(ProjectSettings.globalize_path("user://"))
+	OS.shell_open(data_root)
 
 func _input(ev):
 	if owns_lock and not has_pending_action and ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode==KEY_F9:
@@ -519,7 +536,7 @@ func _metrics():
 
 func _stage_badge():
 	if not is_instance_valid(stage_status): return
-	var names:={"ready":"待机","charge":"等待揭晓","result":"中奖名单","join":"报名码"}
+	var names:={"ready":"待机","charge":"等待揭晓","result":"中奖名单","join":"参与介绍"}
 	stage_status.text="已黑屏" if view.black else names.get(view.mode,"待机")
 	stage_status.add_theme_color_override("font_color",DANGER if view.black else ACCENT)
 
@@ -554,7 +571,7 @@ func _preview(parent:BoxContainer):
 	frame.resized.connect(fit)
 	var cues:=flow(panel,7)
 	var standby:=button(cues,"待机",func():waiting();show_section(0))
-	var join:=button(cues,"报名码",show_join)
+	var join:=button(cues,"介绍",show_join)
 	var intro:=button(cues,"介绍奖项",_show_prize)
 	intro.visible=not active.scheduled()
 	intro.disabled=active.unpublished()
@@ -868,22 +885,113 @@ func display_round(index:int,at:int,skip:=false):
 					play("win"))
 	show_section(0)
 
+func _intro_path(slot:int) -> String:
+	return active.storage.folder.path_join(QR_NAMES[slot])
+
+func _load_intro():
+	intro_images=[null,null]
+	for i in 2:
+		var path:=_intro_path(i)
+		if not FileAccess.file_exists(path): continue
+		var img:=Image.load_from_file(path)
+		if img and not img.is_empty():
+			intro_images[i]=ImageTexture.create_from_image(img)
+
+func _show_intro_settings():
+	show_section(5)
+	if not get_tree().process_frame.is_connected(_focus_intro):
+		get_tree().process_frame.connect(_focus_intro,CONNECT_ONE_SHOT)
+
+func _focus_intro():
+	if section!=5 or not is_instance_valid(body): return
+	var panel:=body.find_child("IntroSettings",true,false) as Control
+	if panel: scroll.ensure_control_visible(panel)
+
+func _choose_intro(slot:int):
+	choose(false,"*.png,*.jpg,*.jpeg,*.webp ; 二维码图片",func(path):
+		var error:=_import_intro(path,slot)
+		if error:
+			notify(error,true)
+			return
+		_show_intro_settings()
+		notify("已保存「"+QR_CAPTIONS[slot]+"」二维码。核对两张图后点击「展示介绍」。"),"","选择"+QR_CAPTIONS[slot]+"二维码")
+
+func _import_intro(path:String,slot:int) -> String:
+	var f:=FileAccess.open(path,FileAccess.READ)
+	if not f or f.get_length()>16777216: return "请选择 16 MB 以内的二维码图片。"
+	f.close()
+	var img:=Image.load_from_file(path)
+	if not img or img.is_empty(): return "无法打开图片，请选择 PNG、JPG 或 WebP 文件。"
+	var dims:=img.get_size()
+	if dims.x!=dims.y or dims.x<64 or dims.x>4096:
+		return "请裁成正方形，保留完整二维码和四周白边，边长 64 至 4096 像素。"
+	var dest:=_intro_path(slot)
+	var temp:=dest+".tmp.png"
+	if img.save_png(temp)!=OK: return "图片保存失败，请检查 data 文件夹的写入权限。"
+	var other:=_intro_path(1-slot)
+	var error:=""
+	if FileAccess.file_exists(other) and FileAccess.get_sha256(temp)==FileAccess.get_sha256(other):
+		error="两张图片相同，请分别选择领号页和登记页的二维码。"
+	# The offline image decoder never starts a camera. BAD is the helper's
+	# existing code for a decoded QR that is not a private redemption ticket.
+	var exe:=OS.get_executable_path().get_base_dir().path_join(TicketCamera.HELPER) if OS.has_feature("template") else ProjectSettings.globalize_path("res://../"+TicketCamera.HELPER).simplify_path()
+	if error.is_empty() and OS.get_name()=="Windows" and FileAccess.file_exists(exe):
+		var output:=[]
+		var status:=OS.execute(exe,["--image",temp],output,false,false)
+		var lines:="".join(output).replace("\r","").split("\n")
+		for line_text in lines:
+			if line_text.begins_with("QR "): error="这是个人兑奖码，请改用公开的入口二维码。"
+		if error.is_empty() and status==0 and lines.has("END") and not lines.has("BAD"):
+			error="未识别到二维码，请换用清晰的原图。"
+	if error.is_empty() and DirAccess.rename_absolute(temp,dest)!=OK:
+		error="无法保存二维码，原有设置仍然有效。"
+	if error:
+		DirAccess.remove_absolute(temp)
+		return error
+	intro_images[slot]=ImageTexture.create_from_image(img)
+	return ""
+
+func _intro_panel():
+	var panel:=card(body)
+	panel.name="IntroSettings"
+	var title:=line(panel,8)
+	label(title,"参与介绍",20,INK,true)
+	var publish:=button(title,"展示介绍",show_join,true)
+	publish.disabled=intro_images.has(null)
+	var group:=adaptive(panel,720,14)
+	for i in 2:
+		var row:=line(card(group,true,SOFT,11),12)
+		var image:Texture2D=intro_images[i]
+		if image:
+			var sample:=TextureRect.new()
+			sample.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+			sample.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			sample.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+			sample.custom_minimum_size=Vector2(72,72)
+			sample.texture=image
+			mount(row,sample)
+		else:
+			glyph(row,"join",VIOLET,38)
+		var info:=stack(row,5,true)
+		label(info,("第一步  " if i==0 else "第二步  ")+QR_CAPTIONS[i],16)
+		label(info,"已导入" if image else "未导入",14,ACCENT if image else MUTED)
+		var picker_btn:=button(row,"更换" if image else "选图片",_choose_intro.bind(i))
+		picker_btn.accessibility_name="选择"+QR_CAPTIONS[i]+"二维码"
+		picker_btn.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	hint(panel,"第三步为「等待开奖」。请先用手机核对两个入口。更换图片后，点「展示介绍」再更新大屏。")
+
 func show_join():
-	if join_texture==null:
-		choose(false,"*.png ; 报名入口二维码 PNG",func(path):
-			var img=Image.load_from_file(path)
-			if img==null or img.is_empty() or img.get_width()!=img.get_height():
-				notify("请选择正方形二维码 PNG",true)
-				return
-			join_texture=ImageTexture.create_from_image(img)
-			show_join())
+	if intro_images.has(null):
+		_show_intro_settings()
+		notify("请先导入领号、登记两张二维码，再点击「展示介绍」。")
 		return
 	view.erase("codes")
 	view.mode="join"
-	view.qr=join_texture
-	view.title=active.config.name
-	view.hint="扫码领取抽奖号  ·  截图后请提交问卷"
-	view.footer="领奖时请出示截图和本人校园卡"
+	# Keep a separate pair on air until the operator explicitly republishes.
+	view.qr=intro_images.duplicate()
+	view.title="如何参与抽奖"
+	view.hint=""
+	view.footer=""
 	show_section(0)
 
 func events():
@@ -930,7 +1038,6 @@ func event_form(fresh:bool,panel=null):
 		cfg.name=""
 		cfg.start=today+" 17:00:00"
 		cfg.end=today+" 20:00:00"
-		cfg.max_year=int(today.left(4))
 	label(panel,"创建正式活动" if fresh else "编辑当前活动",20)
 	var namebox:=form_row(panel,"活动名称",cfg.name,"例如  校园迎新晚会")
 	var idbox:=form_row(panel,"活动 ID",cfg.id)
@@ -938,11 +1045,6 @@ func event_form(fresh:bool,panel=null):
 	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…")
 	var start:=form_row(panel,"开始时间",cfg.start)
 	var end:=form_row(panel,"截止时间",cfg.end)
-	var years:=line(panel,8)
-	label(years,"年份范围",15,MUTED).custom_minimum_size.x=95
-	var ymin:=edit(years,str(int(cfg.min_year)),"起始",70)
-	label(years,"至",14,MUTED)
-	var ymax:=edit(years,str(int(cfg.max_year)),"截止",70)
 	hint(panel,"时间统一使用北京时间。每行填写一个奖项，格式为「名称 | 总名额 | 每轮人数」，省略每轮人数时默认为 10。")
 	var box:=TextEdit.new()
 	muted_box(box)
@@ -957,8 +1059,8 @@ func event_form(fresh:bool,panel=null):
 		cfg.form_url=url.text.strip_edges()
 		cfg.start=Codec.time_text(start.text)
 		cfg.end=Codec.time_text(end.text)
-		cfg.min_year=int(ymin.text)
-		cfg.max_year=int(ymax.text)
+		cfg.erase("min_year")
+		cfg.erase("max_year")
 		cfg.prizes=[]
 		for raw in box.text.split("\n",false):
 			if raw.strip_edges().is_empty():
@@ -995,8 +1097,8 @@ func write_config(path:String):
 			return
 		var c:Dictionary=db.config.duplicate(true)
 		c.erase("prizes")
-		c.min_year=int(c.min_year)
-		c.max_year=int(c.max_year)
+		c.erase("min_year")
+		c.erase("max_year")
 		c.status="closed" if db.locked() else "open"
 		list.append(c)
 	var f:=FileAccess.open(path,FileAccess.WRITE)
@@ -1015,17 +1117,18 @@ func imports():
 	var box:=card(body)
 	label(box,"单字段问卷   /   UTF-8 CSV",21)
 	if active.locked():
-		hint(box,"当前名单已经锁定，共 %d 人。已抽出的身份不会进入后续抽奖池。"%active.pool.size())
+		hint(box,"当前名单已经锁定，共 %d 人。已抽中的学工号不会进入后续抽奖池。"%active.pool.size())
 		hint(box,"名单指纹  "+active.fingerprint)
 		button(box,"前往开奖控制",show_section.bind(0),true)
 		if mode!="live":
 			button(box,"用样例 CSV 练习导入",func():
-				var trial:=Core.new("user://demo/import_"+str(int(Time.get_unix_time_from_system()*1000000)))
+				var trial:=Core.new(data_root.path_join("demo/import_"+str(int(Time.get_unix_time_from_system()*1000000))))
 				var sample:=Core.demo_config()
 				sample.erase("demo_schedule")
 				sample.prizes=[{"name":"CSV 练习","total":100,"batch":10}]
 				if trial.setup(sample):
 					active=trial
+					_load_intro()
 					event_id=Codec.DEMO
 					mode="demo"
 					prize=0
@@ -1172,7 +1275,7 @@ func redeem_card(parent,k:String):
 	var row:=line(box)
 	wrap_label(row,p.display+"    /    "+active.config.prizes[w.prize].name,22,INK)
 	label(row,STATUS[w.state],18,ACCENT if w.state=="pending" else DANGER)
-	wrap_label(box,"%s    ·    %s    ·    %s"%[p.name,"学生" if p.type=="student" else "教职工",p.id],19)
+	wrap_label(box,"%s    ·    学工号 %s"%[p.name,p.id],19)
 	if w.state!="pending":
 		hint(box,"处理时间  "+w.changed+"    "+w.reason)
 		return
@@ -1213,11 +1316,10 @@ func devices():
 	monitors.item_selected.connect(func(i):display_index=i;save_settings())
 	monitors.accessibility_name="演出显示器"
 	var windows:=flow(h,9,false)
-	responsive(windows,func(_w,_h):windows.custom_minimum_size.x=0 if h.vertical else 331)
+	responsive(windows,func(_w,_h):windows.custom_minimum_size.x=0 if h.vertical else 230)
 	button(windows,"显示演出窗口",present,true)
 	button(windows,"隐藏窗口",screen.hide)
-	button(windows,"更换报名码",func():join_texture=null;show_join())
-	hint(box,"请使用系统扩展桌面。异屏全屏显示，同屏以独立窗口预览。二维码请选择报名入口 PNG，切换活动后重新载入。")
+	hint(box,"请使用系统扩展桌面。异屏全屏显示，同屏以独立窗口预览。请在下方「参与介绍」中分别导入领号和登记二维码。")
 	var opts:=adaptive(box,635)
 	var palette_row:=line(opts,10,true)
 	label(palette_row,"舞台配色",15,MUTED)
@@ -1236,9 +1338,12 @@ func devices():
 	var silence:=check(options," 关闭音效")
 	silence.button_pressed=muted
 	silence.toggled.connect(func(on):muted=on;sound.stop();save_settings())
+	_intro_panel()
 	var files:=card(body)
 	label(files,"本机数据与校验",21)
-	hint(files,"当前目录   "+active.storage.folder)
+	var location:=wrap_label(files,"数据目录    "+("程序目录 / data" if OS.has_feature("template") else data_root),14,MUTED)
+	location.tooltip_text=data_root
+	hint(files,"关闭程序后复制整个 data 文件夹，即可带走活动、中奖记录、二维码和设置。")
 	hint(files,"已提交 %d 次操作。开奖前请确认报名数据、名额及演出窗口。备份含姓名和学工号，请保存在受控位置。"%active.storage.revision)
 	var buttons:=flow(files)
 	button(buttons,"打开数据目录",open_data)
@@ -1262,7 +1367,7 @@ func backup(path:String):
 	var ok:=true
 	var dir:String=active.storage.folder
 	for file in DirAccess.get_files_at(dir):
-		if not file.ends_with(".json") and not file.ends_with(".json.bak"):
+		if not file.ends_with(".json") and not file.ends_with(".json.bak") and file not in QR_NAMES:
 			continue
 		var bytes:=FileAccess.get_file_as_bytes(dir.path_join(file))
 		if bytes.is_empty() or zip.start_file(file)!=OK or zip.write_file(bytes)!=OK or zip.close_file()!=OK:
