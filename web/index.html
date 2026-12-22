@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a142c">
+<meta name="referrer" content="no-referrer">
+<title>LotteryStudio · 晚会领号</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="vendor/qrcode.js"></script>
+<script defer src="credential.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<main>
+<header><b><i>✦</i> LotteryStudio</b><span id="edition">CAMPUS GALA</span></header>
+<section id="start">
+<div class="hero">
+<svg viewBox="0 0 420 158" aria-hidden="true">
+<defs><path id="star" d="M0 -17 Q2 -2 15 0 Q2 2 0 17 Q-2 2 -15 0 Q-2 -2 0 -17Z"/></defs>
+<g fill="none" stroke="#ffe8ad" opacity=".4"><ellipse cx="212" cy="157" rx="204" ry="134"/><ellipse cx="212" cy="157" rx="185" ry="120" stroke-dasharray="1 6"/><path d="M0 113 Q115 157 208 51 T420 16"/></g>
+<g fill="#ffd88a"><use href="#star" x="211" y="30"/><use href="#star" transform="translate(35 87)scale(.52)"/><use href="#star" transform="translate(378 95)scale(.75)"/><circle cx="111" cy="41" r="3"/><circle cx="278" cy="30" r="3"/></g>
+</svg>
+<h1>领取幸运号码</h1><p id="sub">请按本人校园卡填写信息</p></div>
+<form id="form" class="paper">
+<label for="event">选择活动</label>
+<select id="event" required disabled><option value="">正在加载…</option></select>
+<div id="state" role="status"></div>
+<div class="roles">
+<label><input name="role" type="radio" value="student" checked>学生</label>
+<label><input name="role" type="radio" value="staff">教职工</label>
+</div>
+<label for="name">真实姓名</label><input type="text" id="name" placeholder="与校园卡一致" required maxlength="60" autocomplete="off">
+<label for="id" id="idlabel">学号</label><input type="text" id="id" inputmode="numeric" placeholder="10 位数字，前四位为入学年份" required maxlength="10" autocomplete="off">
+<label class="consent"><input type="checkbox" id="verified" required>我已核对信息，知悉兑奖需出示截图与本人校园卡。</label>
+<p class="warning" id="err" role="alert"></p>
+<button id="issue" disabled>生成抽奖凭证  →</button>
+<p class="help">姓名与学工号用于抽奖和核验。凭证含完整信息，请仅粘贴至主办方问卷。</p>
+</form>
+</section>
+<section id="result" hidden>
+<article class="paper receipt">
+<div class="kicker" id="badge">幸运凭证</div>
+<h2 id="title"></h2>
+<div id="number"></div>
+<div class="mini">备用识别码　<b id="suffix"></b></div>
+<canvas id="qr" width="540" height="540" aria-label="兑奖二维码"></canvas>
+<div id="person"></div>
+<div class="tear"></div>
+<strong>请截图保存本凭证</strong>
+<p>中奖后凭截图与本人校园卡兑奖</p>
+</article>
+<div class="actions">
+<p id="next">还差一步，请复制凭证并在问卷中粘贴、提交。</p>
+<button id="go">复制凭证并前往问卷  →</button>
+<div class="pair"><button class="secondary" id="copy">单独复制凭证</button><button class="secondary" id="save">保存票券图片</button></div>
+<p id="copyState" role="status"></p>
+<div id="fallback" hidden>
+<label for="json">请长按全选并复制下方完整内容</label>
+<textarea id="json" readonly rows="5" spellcheck="false"></textarea>
+<a id="manual" rel="noreferrer">复制后打开问卷 →</a>
+</div>
+<img id="imagePreview" hidden alt="长按保存票券">
+<button class="link" id="back">返回修改信息</button>
+</div></section>
+<footer>LOTTERY STUDIO　 /　 CAMPUS EDITION</footer>
+</main>
+</body></html>

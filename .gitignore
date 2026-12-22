@@ -1,0 +1,17 @@
+.godot/
+dist/
+*.exe
+*.zip
+*.pck
+*.csv
+!tests/rehearsal.csv
+*.xlsx
+*.xls
+*.bak
+*.tmp
+settings.cfg
+user_data/
+private/
+__pycache__/
+.DS_Store
+Thumbs.db

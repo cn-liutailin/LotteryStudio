@@ -1,0 +1,156 @@
+[
+  {
+    "credential": {
+      "v": 1,
+      "event": "TEST-001",
+      "type": "student",
+      "name": "测试甲",
+      "id": "2023047114",
+      "ticket": "MWC4-S44G",
+      "ts": 1798713000000
+    },
+    "key": "A7184C9090FB68B158402EF7BD2DFB2FF893A38C174DDE106F62F2B8A17D34A3",
+    "qr": "LS1:TEST-001:A7184C9090FB68B158402EF7BD2DFB2FF893A38C174DDE106F62F2B8A17D34A3",
+    "suffix": "ZDMB"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 001",
+      "id": "2025000001",
+      "ticket": "WBGX-ZBJ4",
+      "ts": 1798713000001
+    },
+    "key": "E2E1DFAE44F279E1BAF50F42BC8A16E4643C3E26F4E158EFDE5E7BFB452F1B22",
+    "qr": "LS1:STUDIO-DEMO:E2E1DFAE44F279E1BAF50F42BC8A16E4643C3E26F4E158EFDE5E7BFB452F1B22",
+    "suffix": "Y9WY"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 002",
+      "id": "2025000002",
+      "ticket": "651W-TJEB",
+      "ts": 1798713000002
+    },
+    "key": "3143CD49CB7CCFE9D455FDE0AD45904910C2B76EBDE10B5FB1862856DAF3EA97",
+    "qr": "LS1:STUDIO-DEMO:3143CD49CB7CCFE9D455FDE0AD45904910C2B76EBDE10B5FB1862856DAF3EA97",
+    "suffix": "FK7Y"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 003",
+      "id": "2025000003",
+      "ticket": "4PY3-95PE",
+      "ts": 1798713000003
+    },
+    "key": "25BC3496CE99265D271B978CA69F419EFF77D0C49706ECE4882E0CC56149E950",
+    "qr": "LS1:STUDIO-DEMO:25BC3496CE99265D271B978CA69F419EFF77D0C49706ECE4882E0CC56149E950",
+    "suffix": "K4K5"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 004",
+      "id": "2025000004",
+      "ticket": "H75D-70SP",
+      "ts": 1798713000004
+    },
+    "key": "89CAD383365EC640B2BAF7D8C200D35D690F04CE22CFD97AC7DC02D0620F27E8",
+    "qr": "LS1:STUDIO-DEMO:89CAD383365EC640B2BAF7D8C200D35D690F04CE22CFD97AC7DC02D0620F27E8",
+    "suffix": "BV34"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "staff",
+      "name": "演示嘉宾 005",
+      "id": "2025000005",
+      "ticket": "HC58-DZ33",
+      "ts": 1798713000005
+    },
+    "key": "8B0A86FC639EB69FEADF598277CE7D895E038DFCE90E2D1D44A66B95EC6B4D09",
+    "qr": "LS1:STUDIO-DEMO:8B0A86FC639EB69FEADF598277CE7D895E038DFCE90E2D1D44A66B95EC6B4D09",
+    "suffix": "KTV9"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 006",
+      "id": "2025000006",
+      "ticket": "QN7D-Q7AQ",
+      "ts": 1798713000006
+    },
+    "key": "BD4EDB9D574394FEC4E1353DC49D6ECE1C71EFB998156A4349E78C01DF83A570",
+    "qr": "LS1:STUDIO-DEMO:BD4EDB9D574394FEC4E1353DC49D6ECE1C71EFB998156A4349E78C01DF83A570",
+    "suffix": "8EAF"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 007",
+      "id": "2025000007",
+      "ticket": "YWXV-SPM4",
+      "ts": 1798713000007
+    },
+    "key": "F73BBCDA84FC10897E83E380EAA3C07FCA60E8D72E407E2A038D8802E56A7E14",
+    "qr": "LS1:STUDIO-DEMO:F73BBCDA84FC10897E83E380EAA3C07FCA60E8D72E407E2A038D8802E56A7E14",
+    "suffix": "ZG88"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 008",
+      "id": "2025000008",
+      "ticket": "WG18-8B09",
+      "ts": 1798713000008
+    },
+    "key": "E402842C09572112F184EA13B77F4B42F4180D521E260B6B67F5B7E5D72C08B3",
+    "qr": "LS1:STUDIO-DEMO:E402842C09572112F184EA13B77F4B42F4180D521E260B6B67F5B7E5D72C08B3",
+    "suffix": "AWGH"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "student",
+      "name": "演示嘉宾 009",
+      "id": "2025000009",
+      "ticket": "YJB4-N9V6",
+      "ts": 1798713000009
+    },
+    "key": "F4964AA76650E9B820FE01807CEE1362D2223DB905CB78D037567635A3B3133C",
+    "qr": "LS1:STUDIO-DEMO:F4964AA76650E9B820FE01807CEE1362D2223DB905CB78D037567635A3B3133C",
+    "suffix": "A3MV"
+  },
+  {
+    "credential": {
+      "v": 1,
+      "event": "STUDIO-DEMO",
+      "type": "staff",
+      "name": "演示嘉宾 010",
+      "id": "2025000010",
+      "ticket": "ZPTX-GJR1",
+      "ts": 1798713000010
+    },
+    "key": "FDB5D84B017BCE7C25DAF4434E005CB727E45675536B4C09D137AD15C38E02EE",
+    "qr": "LS1:STUDIO-DEMO:FDB5D84B017BCE7C25DAF4434E005CB727E45675536B4C09D137AD15C38E02EE",
+    "suffix": "FF77"
+  }
+]

@@ -1,0 +1,90 @@
+extends RefCounted
+const Codec = preload("res://core/codec.gd")
+var headers := PackedStringArray()
+var rows := []
+var source_hash := ""
+
+func load_file(path: String) -> String:
+	rows.clear()
+	var file := FileAccess.open(path,FileAccess.READ)
+	if file == null or file.get_length() == 0:
+		return "请检查文件是否存在并包含数据"
+	if file.get_length() > 32000000:
+		return "文件超过 32 MB，请仅导出本场数据"
+	headers = file.get_csv_line()
+	if headers.size() == 0:
+		return "CSV 缺少表头"
+	headers[0] = headers[0].trim_prefix("\uFEFF")
+	while file.get_position() < file.get_length():
+		var row := file.get_csv_line()
+		if row.size() == 1 and row[0].strip_edges().is_empty():
+			continue
+		rows.append(row)
+		if rows.size() > 30000:
+			return "请将单次导入控制在三万条以内"
+	file.close()
+	source_hash = FileAccess.get_sha256(path)
+	return "没有答卷" if rows.is_empty() else ""
+
+func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
+	var result := {"total":rows.size(),"people":[],"rejected":[],"duplicates":0,"conflicts":0,"collisions":0,"fatal":"","source":source_hash}
+	if credential_col == time_col or mini(credential_col,time_col) < 0 or maxi(credential_col,time_col) >= headers.size():
+		result.fatal = "请分别指定凭证和平台提交时间列"
+		return result
+	var seen := {}
+	var conflicts := {}
+	for i in rows.size():
+		var row = rows[i]
+		var reason := ""
+		var c
+		if row.size() != headers.size():
+			reason = "列数与表头不符"
+		else:
+			var s: String = row[credential_col].strip_edges()
+			var submitted := Codec.time_text(row[time_col])
+			if submitted.is_empty():
+				reason = "平台时间无法解析"
+			elif submitted < cfg.start or submitted > cfg.end:
+				reason = "不在报名时间内"
+			elif s.to_utf8_buffer().size() > 1024:
+				reason = "凭证超过 1024 字节"
+			else:
+				var json := JSON.new()
+				c = json.data if json.parse(s) == OK else null
+				reason = Codec.validate(c,cfg)
+		if not reason.is_empty():
+			result.rejected.append([i+2,reason])
+			continue
+		var p := Codec.participant(c)
+		if seen.has(p.key):
+			if seen[p.key].name != p.name:
+				conflicts[p.key] = true
+			else:
+				result.duplicates += 1
+				result.rejected.append([i+2,"重复身份已合并"])
+				continue
+		else:
+			seen[p.key] = p
+			p.lines = []
+		seen[p.key].lines.append(i+2)
+	var shorts := {}
+	var long_codes := {}
+	for p in seen.values():
+		if conflicts.has(p.key):
+			for line in p.lines:
+				result.rejected.append([line,"同一学工号姓名冲突，整组暂排除"])
+			result.conflicts += 1
+			continue
+		p.erase("lines")
+		if shorts.has(p.ticket):
+			var other = shorts[p.ticket]
+			other.display = other.ticket + " · " + other.suffix
+			p.display = p.ticket + " · " + p.suffix
+			result.collisions += 1
+		shorts[p.ticket] = p
+		if long_codes.has(p.ticket+p.suffix):
+			result.fatal = "出现十二位号码冲突，禁止锁定"
+		long_codes[p.ticket+p.suffix] = true
+		result.people.append(p)
+	result.people.sort_custom(func(a,b):return a.key < b.key)
+	return result

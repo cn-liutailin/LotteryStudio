@@ -1,0 +1,74 @@
+extends SceneTree
+const Core = preload("res://core/lottery.gd")
+const Importer = preload("res://core/importer.gd")
+const C = preload("res://core/codec.gd")
+var failures:=0
+var checks:=0
+var work:=""
+
+func expect(value:bool, label:String):
+	checks+=1
+	if not value:
+		printerr("FAIL "+label)
+		failures+=1
+
+func _init():
+	work="user://test_"+str(int(Time.get_unix_time_from_system()*1000000))
+	var fixture=ProjectSettings.globalize_path("res://").path_join("../tests/")
+	var v=JSON.parse_string(FileAccess.get_file_as_string(fixture+"vectors.json"))
+	for item in v:
+		var c=item.credential
+		var p=C.identifiers(c.event,c.type,c.id)
+		expect(p.key==item.key and p.suffix==item.suffix and p.qr==item.qr and p.ticket==c.ticket,"JS / Godot vector")
+	expect(C.valid_event("GALA-20261231-001") and not C.valid_event("../abc"),"id safety")
+	expect(C.time_text("2026/1/9 7:08")=="2026-01-09 07:08:00","time normalization")
+	expect(C.time_text("2026-12-31T12:59:00+08:00")=="2026-12-31 12:59:00","ISO")
+	var s=Core.new(work)
+	expect(s.setup(Core.demo_config()),"setup")
+	expect(not s.draw(0,1),"block before lock")
+	var data=Importer.new()
+	expect(data.load_file(fixture+"rehearsal.csv")=="","CSV read")
+	var result=data.process(s.config,2,1)
+	print("CSV: ",result.total," records / ",result.people.size()," accepted / ",result.rejected.size()," excluded")
+	expect(result.total==109 and result.people.size()==100 and result.rejected.size()==9 and result.conflicts==1 and result.duplicates==1,"CSV import")
+	expect(not data.process(s.config,1,1).fatal.is_empty(),"same column")
+	expect(s.lock_pool(result.people,result.source,9),"lock")
+	expect(not s.setup(s.config),"block setup after lock")
+	expect(not s.lock_pool(result.people,"again"),"block relock")
+	expect(not s.draw(1,6) and not s.draw(0,0),"block overdraft")
+	expect(s.draw(0,10),"first ten")
+	var original=s.rounds[0].keys_drawn.duplicate()
+	var k=original[0]
+	var p=s.pool[k]
+	expect(not s.draw(0,10) and s.find(p.qr).is_empty(),"no redraw or premature search")
+	s=Core.new(work)
+	expect(not s.blocked and s.unpublished() and s.rounds[0].keys_drawn==original,"resume pending")
+	expect(s.publish(),"reveal")
+	expect(s.find(p.qr)==[k] and s.find(p.ticket)==[k] and s.find(p.name)==[k] and s.find(p.id)==[k],"scan and manual")
+	expect(s.find(p.qr.replace("STUDIO-DEMO","BAD")).is_empty(),"wrong event")
+	expect(s.change_status(k,"redeemed","学校凭证") and not s.change_status(k,"redeemed","重复"),"single redemption")
+	expect(s.change_status(original[1],"invalid","核验失败") and s.slots(0)==21,"invalid releases one seat")
+	for n in [10,10,1]:
+		expect(s.draw(0,n) and s.publish(),"next round "+str(n))
+	expect(not s.draw(0,1),"quota reached")
+	expect(s.draw(1,5) and s.publish() and s.draw(2,1) and s.publish(),"other prizes")
+	s=Core.new(work)
+	expect(s.rounds.size()==6 and s.winners.size()==37 and s.slots(0)==0 and s.winners[k].state=="redeemed" and s.eligible_count()==63,"unique across rounds and restart")
+	expect(s.export_csv(work+"/out.csv"),"report")
+	var out=Importer.new()
+	expect(out.load_file(work+"/out.csv").is_empty() and out.rows.size()==37,"report readback")
+	var last=work+"/%08d.json"%s.storage.revision
+	var f=FileAccess.open(last,FileAccess.WRITE)
+	f.store_string("broken")
+	f.close()
+	var recovered=Core.new(work)
+	expect(not recovered.blocked and not recovered.storage.warning.is_empty() and recovered.storage.digest==s.storage.digest,"recover from mirror")
+	f=FileAccess.open(last+".bak",FileAccess.WRITE)
+	f.store_string("broken")
+	f.close()
+	expect(Core.new(work).blocked,"refuse double corruption")
+	for file in DirAccess.get_files_at(work):
+		DirAccess.remove_absolute(work+"/"+file)
+	DirAccess.remove_absolute(work)
+	print("Checks: ",checks,", failures: ",failures)
+	quit(1 if failures else 0)

@@ -1,0 +1,817 @@
+extends "res://ui/widgets.gd"
+const Core = preload("res://core/lottery.gd")
+const Codec = preload("res://core/codec.gd")
+const Importer = preload("res://core/importer.gd")
+const Stage = preload("res://ui/stage.gd")
+const Chimes = preload("res://ui/chimes.gd")
+const MENU = ["开奖控制","活动配置","报名导入","中奖记录","兑奖核验","大屏与备份"]
+const STATUS = {"pending":"待兑奖","redeemed":"已兑奖","invalid":"资格无效","expired":"已弃奖"}
+var active
+var mode := "demo"
+var event_id := Codec.DEMO
+var section := 0
+var body:VBoxContainer
+var note:Label
+var nav:VBoxContainer
+var scroll:ScrollContainer
+var content:VBoxContainer
+var screen:Window
+var stage:Control
+var sound:AudioStreamPlayer
+var muted := false
+var palette := 0
+var low_motion := false
+var view := {"black":false}
+var join_texture: Texture2D
+var prize := 0
+var selected_round := -1
+var page := 0
+var display_index := 0
+var dialog
+var scanner:LineEdit
+var owns_lock := false
+var has_pending_action := false
+var ui_font: SystemFont
+var id_names := {}
+var settings := ConfigFile.new()
+
+func _ready():
+	get_window().title="LotteryStudio   /   晚会抽奖工作台"
+	get_window().min_size=Vector2i(1040,660)
+	get_viewport().gui_embed_subwindows=false
+	ui_font = SystemFont.new()
+	ui_font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC"])
+	theme=Theme.new()
+	theme.default_font=ui_font
+	theme.default_font_size=16
+	if not claim_lock():
+		label(self,"已有工作台在使用数据目录，或当前目录无法写入。请关闭其他实例后重试。",22,DANGER)
+		return
+	settings.load("user://settings.cfg")
+	# Reconstruct the activity index after migration, including a manually restored archive.
+	for dir in DirAccess.get_directories_at("user://live") if DirAccess.dir_exists_absolute("user://live") else []:
+		var eid:String = dir.trim_prefix("event_")
+		if dir.begins_with("event_") and Codec.valid_event(eid):
+			id_names[eid]=settings.get_value("studio","events",{}).get(eid,eid)
+	display_index=clampi(int(settings.get_value("studio","display",1)),0,DisplayServer.get_screen_count()-1)
+	muted=settings.get_value("studio","mute",false)
+	palette=clampi(int(settings.get_value("studio","palette",0)),0,2)
+	low_motion=settings.get_value("studio","low_motion",false)
+	sound=mount(self,Chimes.new())
+	setup_screen()
+	var base := line(self,0)
+	base.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var rail := PanelContainer.new()
+	rail.add_theme_stylebox_override("panel",flat(NAVY,0,Color.TRANSPARENT,17))
+	rail.custom_minimum_size.x=203
+	mount(base,rail)
+	nav=stack(rail,9,true)
+	var margin := MarginContainer.new()
+	for n in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_"+n,22)
+	mount(base,margin,true)
+	content=stack(margin,14,true)
+	var previous:String=settings.get_value("studio","last",Codec.DEMO)
+	if previous!=Codec.DEMO and id_names.has(previous):
+		open_session(previous,"live")
+	else:
+		open_session(Codec.DEMO,"demo")
+
+func claim_lock() -> bool:
+	var lock:="user://writer"
+	if DirAccess.dir_exists_absolute(lock):
+		var file := lock+"/pid"
+		if not FileAccess.file_exists(file):
+			return false
+		var pid:=int(FileAccess.get_file_as_string(file))
+		if OS.is_process_running(pid):
+			return false
+		DirAccess.remove_absolute(file)
+		if DirAccess.remove_absolute(lock) != OK:
+			return false
+	if DirAccess.make_dir_absolute(lock)!=OK:
+		return false
+	var f=FileAccess.open(lock+"/pid",FileAccess.WRITE)
+	if f==null:
+		return false
+	f.store_string(str(OS.get_process_id()))
+	f.close()
+	owns_lock=true
+	return true
+
+func _exit_tree():
+	if owns_lock:
+		DirAccess.remove_absolute("user://writer/pid")
+		DirAccess.remove_absolute("user://writer")
+
+func setup_screen():
+	screen=Window.new()
+	screen.title="LotteryStudio  |  演出"
+	screen.visible=false
+	screen.size=Vector2i(960,540)
+	screen.close_requested.connect(func():screen.hide())
+	screen.exclusive=false
+	screen.transient=false
+	add_child(screen)
+	stage=Stage.new()
+	stage.view=view
+	screen.add_child(stage)
+	stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	screen.window_input.connect(func(ev):
+		if ev is InputEventKey and ev.pressed and not ev.echo:
+			if ev.keycode==KEY_ESCAPE:
+				screen.hide()
+			elif ev.keycode==KEY_F9:
+				toggle_black())
+
+func present():
+	screen.hide()
+	screen.mode=Window.MODE_WINDOWED
+	var count:=DisplayServer.get_screen_count()
+	display_index=clampi(display_index,0,count-1)
+	var area:=DisplayServer.screen_get_usable_rect(display_index)
+	screen.size=Vector2i(960,540).min(area.size)
+	screen.position=area.position+(area.size-screen.size)/2
+	screen.show()
+	screen.current_screen=display_index
+	if display_index!=get_window().current_screen and count>1:
+		screen.mode=Window.MODE_FULLSCREEN
+	else:
+		screen.grab_focus()
+	notify("已打开演出窗口，单屏预览按 Esc 关闭")
+
+func _process(_delta):
+	if is_instance_valid(screen) and screen.visible and screen.mode==Window.MODE_FULLSCREEN:
+		if DisplayServer.get_screen_count()<=1 or screen.current_screen==get_window().current_screen:
+			screen.hide()
+			notify("扩展屏已断开，已隐藏演出窗口",true)
+
+func confirm(title:String,msg:String,fn:Callable):
+	if has_pending_action:
+		return
+	var d:=ConfirmationDialog.new()
+	has_pending_action=true
+	dialog=d
+	d.title=title
+	d.dialog_text=msg
+	d.ok_button_text="确认"
+	d.cancel_button_text="取消"
+	d.theme=theme
+	d.exclusive=true
+	add_child(d)
+	d.confirmed.connect(func():
+		has_pending_action=false
+		d.queue_free()
+		fn.call())
+	d.canceled.connect(func():
+		has_pending_action=false
+		d.queue_free())
+	d.popup_centered(Vector2i(490,175))
+
+func choose(save:bool,filter:String,fn:Callable,default_file:=""):
+	var d := FileDialog.new()
+	d.access=FileDialog.ACCESS_FILESYSTEM
+	d.file_mode=FileDialog.FILE_MODE_SAVE_FILE if save else FileDialog.FILE_MODE_OPEN_FILE
+	d.filters=PackedStringArray([filter])
+	d.title="保存文件" if save else "选择文件"
+	d.theme=theme
+	d.exclusive=true
+	add_child(d)
+	d.current_dir=OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	d.current_file=default_file
+	d.file_selected.connect(func(path):d.queue_free();fn.call(path))
+	d.canceled.connect(d.queue_free)
+	d.popup_centered_ratio(0.72)
+
+func notify(msg:String,bad:=false):
+	if is_instance_valid(note):
+		note.text=msg
+		note.add_theme_color_override("font_color",DANGER if bad else ACCENT)
+
+func play(cue:String):
+	if not muted and not view.black:
+		sound.cue(cue)
+
+func save_settings():
+	settings.set_value("studio","events",id_names)
+	settings.set_value("studio","display",display_index)
+	settings.set_value("studio","mute",muted)
+	settings.set_value("studio","palette",palette)
+	settings.set_value("studio","low_motion",low_motion)
+	settings.set_value("studio","last",event_id if mode=="live" else Codec.DEMO)
+	if settings.save("user://settings.cfg")!=OK:
+		notify("偏好保存失败。活动流水独立保存",true)
+
+func storage_path(id:String,kind:String) -> String:
+	return "user://%s/event_%s"%[kind,id]
+
+func open_session(id:String,kind:String,new_config:Dictionary={},fresh:=false):
+	var path:=storage_path(id,kind)
+	if fresh or kind=="rehearsal":
+		path+="_"+str(int(Time.get_unix_time_from_system()*1000000))
+	var next = Core.new(path)
+	if not next.blocked and next.config.is_empty():
+		if kind=="live" and new_config.is_empty():
+			next._fail("未找到正式数据，请核对工作目录",true)
+		elif not next.setup(Core.demo_config() if new_config.is_empty() else new_config):
+			next.blocked=true
+		elif kind!="live":
+			var people:=Codec.demo_people()
+			for p in people:
+				var data=Codec.identifiers(id,p.type,p.id)
+				p.merge(data,true)
+				p.display=p.ticket
+			next.lock_pool(people,"synthetic")
+	active=next
+	event_id=id
+	mode=kind
+	join_texture=null
+	prize=0
+	selected_round=-1
+	page=0
+	if not active.blocked:
+		if active.config.id!=id:
+			active._fail("活动目录与实际 ID 不符",true)
+		if kind=="live":
+			id_names[id]=active.config.name
+		if active.unpublished():
+			prize=int(active.rounds.back().prize)
+		save_settings()
+	waiting()
+	show_section(0)
+	if active.storage.warning:
+		notify(active.storage.warning,true)
+	elif active.unpublished():
+		notify("此场次有已保存、待揭晓的中奖结果，请继续本轮。")
+
+func waiting():
+	view.clear()
+	view.merge({"palette":palette,"still":low_motion,"black":false,"mode":"ready","practice":mode!="live","title":active.config.get("name","LotteryStudio"),"hint":"幸运开场  ·  敬请期待","footer":"L U C K Y    D R A W"})
+	if active.blocked:
+		view.black=true
+	elif active.unpublished():
+		charge()
+
+func charge():
+	view.mode="charge"
+	view.title=active.config.prizes[active.rounds.back().prize].name
+	view.hint="第 %02d 轮   ·   即将揭晓 %d 位幸运观众"%[active.rounds.size(),active.rounds.back().keys_drawn.size()]
+	view.footer=active.config.name
+
+func show_section(index:int):
+	section=index
+	clear(nav)
+	clear(content)
+	label(nav,"✦   LotteryStudio",21,Color("ffe1a3"))
+	label(nav,"  S T A G E    /    01",13,Color("9cb8c5")).custom_minimum_size.y=42
+	for i in MENU.size():
+		var b:=button(nav,"  %02d     %s"%[i+1,MENU[i]],show_section.bind(i))
+		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		for state in ["normal","pressed","hover"]:
+			b.add_theme_stylebox_override(state,flat(Color("255054") if section==i else (NAVY if state=="normal" else Color("22374c")),8,Color.TRANSPARENT,11))
+			b.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",Color("a1ebd3") if section==i else Color("e1e8f0"))
+	spacer(nav)
+	label(nav,"  "+mode_label(),17,Color("ffd390") if mode!="live" else Color("89dfb1"))
+	label(nav,"  本地运行   /   v0.1",13,Color("9cb4ca"))
+	var h:=line(content)
+	label(h,MENU[section],26)
+	var tag:=label(h,str(active.config.get("name","未载入")),16,MUTED,true)
+	tag.clip_text=true
+	label(h,"已锁定" if active.locked() else "待导入",15,ACCENT)
+	button(h,"打开大屏",present)
+	button(h,"恢复画面" if view.black else "大屏黑屏",toggle_black)
+	scroll=mount(content,ScrollContainer.new(),true)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	body=stack(scroll,14,true)
+	note=label(content,"记录已保存至本机   /   "+event_id+"    ·    "+mode_label(),14,MUTED)
+	note.clip_text=true
+	note.custom_minimum_size.y=25
+	if active.blocked:
+		notify(active.error,true)
+		hint(body,"数据异常，已停止该场次的写入和开奖。"+active.error,DANGER)
+		button(body,"打开数据目录",open_data)
+		button(body,"返回演示场",open_session.bind(Codec.DEMO,"demo"))
+		return
+	match section:
+		0: control_room()
+		1: events()
+		2: imports()
+		3: history()
+		4: redeem()
+		5: devices()
+
+func mode_label() -> String:
+	return {"live":"正式活动","demo":"演示模式","rehearsal":"彩排模式"}[mode]
+
+func toggle_black():
+	if active.blocked:
+		return
+	view.black=not view.black
+	for b in content.get_children()[0].get_children():
+		if b is Button and b.text in ["大屏黑屏","恢复画面"]:
+			b.text="恢复画面" if view.black else "大屏黑屏"
+	notify("大屏已黑屏，按 F9 恢复" if view.black else "已恢复演出画面")
+
+func open_data():
+	OS.shell_open(ProjectSettings.globalize_path("user://"))
+
+func _input(ev):
+	if owns_lock and not has_pending_action and ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode==KEY_F9:
+		toggle_black()
+		get_viewport().set_input_as_handled()
+
+func _unhandled_key_input(ev):
+	if not owns_lock or not ev.pressed or ev.echo or has_pending_action or active.blocked:
+		return
+	if section==0 and not get_viewport().gui_get_focus_owner() is LineEdit:
+		if ev.keycode==KEY_F6 and view.mode=="result":
+			view.skip=true
+		if ev.keycode==KEY_F5 and view.mode=="result":
+			display_round(selected_round,page)
+		if ev.keycode==KEY_SPACE and active.unpublished():
+			reveal()
+
+func control_room():
+	var top:=line(body,14)
+	var redeemed:=0
+	for win in active.winners.values():
+		if win.state=="redeemed":
+			redeemed+=1
+	for a in [["入池人数",active.pool.size()],["剩余候选",active.eligible_count()],["已抽轮次",active.rounds.size()],["已兑奖",redeemed]]:
+		var metric:=line(card(top,true,Color.WHITE,15))
+		label(metric,a[0],15,MUTED,true)
+		label(metric,str(a[1]),25)
+	var row:=line(body,15)
+	var left:=stack(row,10,true)
+	var frame:=AspectRatioContainer.new()
+	frame.ratio=16.0/9
+	frame.stretch_mode=AspectRatioContainer.STRETCH_WIDTH_CONTROLS_HEIGHT
+	frame.custom_minimum_size.y=280
+	frame.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	mount(left,frame,true)
+	var preview:=Stage.new()
+	preview.view=view
+	frame.add_child(preview)
+	frame.resized.connect(func():frame.custom_minimum_size.y=maxf(238,frame.size.x*9.0/16))
+	var cues:=line(left,8)
+	button(cues,"待机",func():waiting();show_section(0))
+	button(cues,"报名码",show_join)
+	button(cues,"介绍奖项",func():
+		view.mode="ready"
+		view.title=active.config.prizes[prize].name
+		view.hint="本奖项共 %d 个名额    ·    敬请期待"%active.config.prizes[prize].total
+		view.footer=active.config.name
+		show_section(0)).disabled=active.unpublished()
+	button(cues,"重播",func():display_round(selected_round,page)).disabled=view.mode!="result"
+	button(cues,"跳过动画",func():view.skip=true).disabled=view.mode!="result"
+	if view.mode=="result" and active.rounds[selected_round].keys_drawn.size()>10:
+		button(cues,"翻页",func():display_round(selected_round,(page+1)%ceili(active.rounds[selected_round].keys_drawn.size()/10.0),true))
+	if mode!="live":
+		hint(left,"本场仅使用虚拟数据，切换到「活动配置」可创建正式活动。")
+	else:
+		hint(left,"F5 重播  ·  F6 跳过  ·  F9 黑屏    /    开奖与兑奖均保存在本机")
+	var ops:=card(row,false)
+	ops.get_parent().custom_minimum_size.x=291
+	label(ops,"本轮设置",20)
+	var names:=[]
+	for p in active.config.prizes:
+		names.append(p.name)
+	var pick:=picker(ops,names,prize)
+	pick.disabled=active.unpublished()
+	pick.item_selected.connect(func(i):prize=i;show_section(0))
+	var left_slots:int=active.slots(prize)
+	label(ops,"剩余名额    %d  /  %d"%[left_slots,active.config.prizes[prize].total],15,MUTED)
+	if not active.locked():
+		hint(ops,"请先导入问卷 CSV，检查异常记录并锁定名单。")
+		button(ops,"导入报名数据",show_section.bind(2),true)
+	elif active.unpublished():
+		hint(ops,"本轮结果已保存。主持人准备好后，点击揭晓。",ACCENT)
+		button(ops,"揭晓本轮号码",reveal,true)
+		if view.mode=="result" and active.rounds[selected_round].keys_drawn.size()>10:
+			hint(ops,"当前正浏览往期结果。")
+	else:
+		var max_n:=mini(left_slots,active.eligible_count())
+		label(ops,"本轮抽取人数",15,MUTED)
+		var count:=edit(ops,str(mini(max_n,int(active.config.prizes[prize].batch))))
+		button(ops,"抽取并保存",func():request_draw(count.text),true).disabled=max_n<=0
+		if max_n<=0:
+			hint(ops,"名额或候选不足，检查其他奖项。")
+		else:
+			hint(ops,"保存后进入蓄光画面，手动揭晓。每页展示至多 10 人。")
+		if active.rounds.size():
+			button(ops,"查看最近一轮",func():display_round(active.rounds.size()-1,0,true))
+	if mode=="demo":
+		button(ops,"全新演示场",func():open_session(Codec.DEMO,"demo",{},true))
+
+func request_draw(text:String):
+	if not text.is_valid_int() or int(text)<1 or int(text)>mini(100,mini(active.eligible_count(),active.slots(prize))):
+		notify("人数须为正整数，不得超过 100、奖项剩余名额或候选人数",true)
+		return
+	if view.black:
+		notify("大屏处于黑屏，请先恢复画面",true)
+		return
+	var n:=int(text)
+	confirm("确认抽取  /  "+mode_label(),"%s · 第 %d 轮\n从 %d 人中抽取 %d 人。保存后不能重抽。"%[active.config.prizes[prize].name,active.rounds.size()+1,active.eligible_count(),n],func():
+		if active.draw(prize,n):
+			charge()
+			play("start")
+			show_section(0)
+		else:
+			notify(active.error,true))
+
+func reveal():
+	if view.black:
+		notify("大屏处于黑屏，请先恢复画面",true)
+		return
+	if active.publish():
+		display_round(active.rounds.size()-1,0)
+	else:
+		notify(active.error,true)
+
+func display_round(index:int,at:int,skip:=false):
+	if index<0 or index>=active.rounds.size() or not active.rounds[index].published:
+		return
+	var r=active.rounds[index]
+	selected_round=index
+	page=at
+	var list:=[]
+	for k in r.keys_drawn.slice(page*10,page*10+10):
+		var invalid:bool=active.winners[k].state in ["invalid","expired"]
+		list.append("已取消" if invalid else active.pool[k].display)
+	view.mode="result"
+	view.codes=list
+	view.title="%s   /   第 %02d 轮"%[active.config.prizes[r.prize].name,index+1]
+	view.t=Time.get_ticks_msec()*0.001
+	view.skip=skip or low_motion
+	view.offset=page*10
+	view.hint="恭喜中奖观众  ·  请凭截图及本人校园卡兑奖"
+	view.footer="%s     /     %d  ·  %d"%[active.config.name,page+1,ceili(r.keys_drawn.size()/10.0)]
+	if not skip:
+		play("win")
+	show_section(0)
+
+func show_join():
+	if join_texture==null:
+		choose(false,"*.png ; 报名入口二维码 PNG",func(path):
+			var img=Image.load_from_file(path)
+			if img==null or img.is_empty() or img.get_width()!=img.get_height():
+				notify("请选择正方形二维码 PNG",true)
+				return
+			join_texture=ImageTexture.create_from_image(img)
+			show_join())
+		return
+	view.mode="join"
+	view.qr=join_texture
+	view.title=active.config.name
+	view.hint="扫码领取抽奖号  ·  截图后请提交问卷"
+	view.footer="领奖时请出示截图和本人校园卡"
+	show_section(0)
+
+func events():
+	var panel:=card(body)
+	var row:=line(panel)
+	var ids := [Codec.DEMO]
+	var names := ["演示场  ·  虚拟数据"]
+	for id in id_names:
+		ids.append(id)
+		names.append(id_names[id]+"  /  "+id)
+	var select:=picker(row,names,maxi(0,ids.find(event_id)))
+	button(row,"打开活动",func():
+		var id=ids[select.selected]
+		open_session(id,"demo" if id==Codec.DEMO else "live"))
+	button(row,"创建活动",func():event_form(true),true)
+	if mode=="live":
+		button(row,"独立彩排",func():open_session(event_id,"rehearsal",active.config))
+		button(row,"导出网页配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
+	hint(panel,"演示与彩排均用虚拟身份。正式场次本机保存，锁定后不可修改。网页配置需另行发布到 GitHub Pages。")
+	if mode=="live" and not active.locked():
+		event_form(false,panel)
+	else:
+		var summary:=card(body)
+		label(summary,active.config.name,21)
+		label(summary,active.config.start+"  —  "+active.config.end,16,MUTED)
+		for p in active.config.prizes:
+			label(summary,"%s    /    %d 个名额    /    每轮 %d 人"%[p.name,p.total,p.batch])
+		if not id_names.is_empty() and mode!="live":
+			button(summary,"导出全部正式活动配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
+
+func event_form(fresh:bool,panel=null):
+	if fresh:
+		clear(body)
+		panel=card(body)
+	var cfg:Dictionary=Core.demo_config() if fresh else active.config.duplicate(true)
+	var today:=Time.get_date_string_from_system()
+	if fresh:
+		cfg.id="GALA-"+today.replace("-","")+"-"+str(Time.get_unix_time_from_system()).left(10).right(5)
+		cfg.name=""
+		cfg.start=today+" 17:00:00"
+		cfg.end=today+" 20:00:00"
+		cfg.max_year=int(today.left(4))
+	label(panel,"创建正式活动" if fresh else "编辑当前活动",20)
+	var namebox:=form_row(panel,"活动名称",cfg.name,"例如  校园迎新晚会")
+	var idbox:=form_row(panel,"活动 ID",cfg.id)
+	idbox.editable=fresh
+	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…")
+	var start:=form_row(panel,"开始时间",cfg.start)
+	var end:=form_row(panel,"截止时间",cfg.end)
+	var years:=line(panel)
+	label(years,"年份范围",15,MUTED).custom_minimum_size.x=95
+	var ymin:=edit(years,str(int(cfg.min_year)))
+	var ymax:=edit(years,str(int(cfg.max_year)))
+	hint(panel,"时间统一使用北京时间。每行填写一个奖项，格式为「名称 | 总名额 | 每轮人数」，省略每轮人数时默认为 10。")
+	var box:=TextEdit.new()
+	box.add_theme_stylebox_override("normal",flat(Color("263b52"),8,BORDER,9))
+	box.custom_minimum_size.y=112
+	for p in cfg.prizes:
+		box.text+="%s | %d | %d\n"%[p.name,p.total,p.batch]
+	mount(panel,box,true)
+	var row:=line(panel)
+	button(row,"保存活动",func():
+		cfg.id=idbox.text.strip_edges().to_upper()
+		cfg.name=namebox.text.strip_edges()
+		cfg.form_url=url.text.strip_edges()
+		cfg.start=Codec.time_text(start.text)
+		cfg.end=Codec.time_text(end.text)
+		cfg.min_year=int(ymin.text)
+		cfg.max_year=int(ymax.text)
+		cfg.prizes=[]
+		for raw in box.text.split("\n",false):
+			if raw.strip_edges().is_empty():
+				continue
+			var parts=raw.split("|")
+			if parts.size() not in [2,3] or not parts[1].strip_edges().is_valid_int() or (parts.size()==3 and not parts[2].strip_edges().is_valid_int()):
+				notify("检查奖项格式  ·  "+raw,true)
+				return
+			cfg.prizes.append({"name":parts[0].strip_edges(),"total":int(parts[1]),"batch":int(parts[2]) if parts.size()==3 else 10})
+		var problem:=Core.check_config(cfg)
+		if problem:
+			notify(problem,true)
+		elif fresh:
+			if cfg.id==Codec.DEMO or DirAccess.dir_exists_absolute(storage_path(cfg.id,"live")):
+				notify("活动 ID 已占用，请更换",true)
+				return
+			open_session(cfg.id,"live",cfg)
+			show_section(1)
+		elif active.setup(cfg):
+			id_names[event_id]=cfg.name
+			save_settings()
+			waiting()
+			show_section(1)
+		else:
+			notify(active.error,true),true)
+	button(row,"取消",show_section.bind(1))
+
+func write_config(path:String):
+	var list:=[]
+	for id in id_names:
+		var db=Core.new(storage_path(id,"live"))
+		if db.blocked or db.config.is_empty():
+			notify("无法读取 "+id+"，未导出",true)
+			return
+		var c:Dictionary=db.config.duplicate(true)
+		c.erase("prizes")
+		c.min_year=int(c.min_year)
+		c.max_year=int(c.max_year)
+		c.status="closed" if db.locked() else "open"
+		list.append(c)
+	var f:=FileAccess.open(path,FileAccess.WRITE)
+	if f==null:
+		notify("保存失败",true)
+		return
+	var text:=JSON.stringify({"v":1,"events":list},"  ")
+	f.store_string(text)
+	f.close()
+	if FileAccess.get_file_as_string(path)!=text:
+		notify("导出校验失败",true)
+		return
+	notify("已导出 %d 场活动，请发布至 web/config/events.json"%list.size())
+
+func imports():
+	var box:=card(body)
+	label(box,"单字段问卷   /   UTF-8 CSV",21)
+	if active.locked():
+		hint(box,"当前名单已经锁定，共 %d 人。已抽出的身份不会进入后续抽奖池。"%active.pool.size())
+		hint(box,"名单指纹  "+active.fingerprint)
+		button(box,"前往开奖控制",show_section.bind(0),true)
+		if mode!="live":
+			button(box,"用样例 CSV 练习导入",func():
+				var trial:=Core.new("user://demo/import_"+str(int(Time.get_unix_time_from_system()*1000000)))
+				if trial.setup(Core.demo_config()):
+					active=trial
+					event_id=Codec.DEMO
+					mode="demo"
+					prize=0
+					waiting()
+					show_section(2))
+		return
+	hint(box,"请先关闭问卷并导出 CSV。观众只填写凭证，提交时间使用平台自带列。若没有时间列，无法校验报名截止时间。")
+	button(box,"选择 CSV 文件",func():choose(false,"*.csv ; UTF-8 CSV",inspect_file),true)
+
+func inspect_file(path:String):
+	var data=Importer.new()
+	var err:String=data.load_file(path)
+	if err:
+		notify(err,true)
+		return
+	clear(body)
+	var box:=card(body)
+	label(box,path.get_file(),20)
+	var names:=[]
+	var cred:=-1
+	var when:=-1
+	for col in data.headers:
+		if col.contains("凭证") or col.to_lower()=="credential":
+			cred=names.size()
+		if col.contains("提交") or col.to_lower()=="submitted_at":
+			when=names.size()
+		names.append(col)
+	var h:=line(box)
+	label(h,"凭证列")
+	var a:=picker(h,names,cred)
+	label(h,"提交时间列")
+	var b:=picker(h,names,when)
+	var preview:=stack(body)
+	var report:=func():
+		clear(preview)
+		var r:Dictionary=data.process(active.config,a.selected,b.selected)
+		var panel:=card(preview)
+		if r.fatal:
+			hint(panel,r.fatal,DANGER)
+			return
+		label(panel,"共 %d 条    /    有效 %d 人    /    排除 %d 条"%[r.total,r.people.size(),r.rejected.size()],21)
+		hint(panel,"合并重复 %d 条，姓名冲突 %d 组，短号冲突 %d 次。姓名冲突整组排除，短号冲突附加票面识别码。"%[r.duplicates,r.conflicts,r.collisions])
+		if r.rejected.size():
+			var issues:=TextEdit.new()
+			issues.editable=false
+			issues.add_theme_stylebox_override("read_only",flat(Color("23364b"),8,BORDER,9))
+			issues.custom_minimum_size.y=105
+			var lines:=PackedStringArray()
+			for issue in r.rejected:
+				lines.append("第 %d 条（含表头）    %s"%issue)
+			issues.text="\n".join(lines)
+			mount(panel,issues,true)
+		hint(panel,"有效记录预览（前 5 条）")
+		for p in r.people.slice(0,5):
+			label(panel,"%s     %s     %s"%[p.display,p.name,p.id],14)
+		button(panel,"确认并锁定 %d 人"%r.people.size(),func():
+			confirm("锁定后不可更改","仅纳入 %d 人，排除 %d 条。\n如有异常请先核对来源，必要时更正后重新导入。"%[r.people.size(),r.rejected.size()],func():
+				if active.lock_pool(r.people,r.source,r.rejected.size()):
+					show_section(0)
+				else:
+					notify(active.error,true)),true).disabled=r.people.is_empty()
+	a.item_selected.connect(func(_i):report.call())
+	b.item_selected.connect(func(_i):report.call())
+	button(h,"重新选文件",show_section.bind(2))
+	report.call()
+
+func history():
+	var panel:=card(body)
+	var row:=line(panel)
+	label(row,"轮次记录   /   %d"%active.rounds.size(),20,INK,true)
+	button(row,"导出已公布名单 CSV",func():
+		choose(true,"*.csv ; 中奖报表",func(path):
+			if active.export_csv(path):
+				notify("已导出，含身份信息，请限制访问")
+			else:
+				notify("保存失败",true),event_id+"-winners.csv"))
+	for i in range(active.rounds.size()-1,-1,-1):
+		var r=active.rounds[i]
+		var h:=line(panel)
+		label(h,"第 %02d 轮   %s    ·    %d 人"%[i+1,active.config.prizes[r.prize].name,r.keys_drawn.size()],17,INK,true)
+		label(h,r.ts+"  UTC",14,MUTED)
+		if r.published:
+			button(h,"大屏回看",display_round.bind(i,0,true))
+			var list:=PackedStringArray()
+			for k in r.keys_drawn:
+				list.append(active.pool[k].display+"  "+STATUS[active.winners[k].state])
+			hint(panel,"     /     ".join(list))
+		else:
+			label(h,"待揭晓",16,ACCENT)
+	if active.rounds.is_empty():
+		hint(panel,"当前还没有中奖记录。")
+
+func redeem():
+	var box:=card(body)
+	label(box,"扫码或手动查询",20)
+	hint(box,"使用键盘模式扫码枪（回车结尾），也可输入抽奖号、学工号或姓名。扫描仅查询。")
+	var row:=line(box)
+	scanner=edit(row,"","抽奖号 / 学工号 / 姓名 / LS1 二维码内容")
+	scanner.max_length=160
+	var results:=stack(body)
+	var search:=func():
+		clear(results)
+		var keys=active.find(scanner.text)
+		scanner.select_all()
+		if keys.is_empty():
+			hint(card(results),"本场已公布记录中未找到匹配项，请核对场次与号码。",DANGER)
+			return
+		if keys.size()>15:
+			hint(card(results),"匹配记录较多，请使用学工号或抽奖号查询。",DANGER)
+			return
+		for k in keys:
+			redeem_card(results,k)
+	button(row,"查询",search,true)
+	scanner.text_submitted.connect(func(_s):search.call())
+	scanner.grab_focus()
+
+func redeem_card(parent,k:String):
+	var w=active.winners[k]
+	var p=active.pool[k]
+	var box:=card(parent)
+	var row:=line(box)
+	label(row,p.display+"    /    "+active.config.prizes[w.prize].name,22,INK,true)
+	label(row,STATUS[w.state],18,ACCENT if w.state=="pending" else DANGER)
+	label(box,"%s    ·    %s    ·    %s"%[p.name,"学生" if p.type=="student" else "教职工",p.id],19)
+	if w.state!="pending":
+		hint(box,"处理时间  "+w.changed+"    "+w.reason)
+		return
+	var verified:=check(box," 已核对截图、本人校园卡、姓名和学工号")
+	var action:=button(box,"确认兑奖",func():
+		if verified.button_pressed:
+			confirm("核销 "+p.display,"本人信息核验通过，发放 "+active.config.prizes[w.prize].name+"？",commit_status.bind(k,"redeemed","已核验截图及本人校园卡")),true)
+	action.disabled=true
+	verified.toggled.connect(func(on):action.disabled=not on)
+	var controls:=line(box)
+	var reason:=edit(controls,"","取消或弃奖的原因（补抽前必填）")
+	for state in ["invalid","expired"]:
+		button(controls,"标记"+STATUS[state],func():
+			if reason.text.strip_edges().is_empty():
+				notify("请先写明原因",true)
+				return
+			confirm(STATUS[state],"取消 "+p.display+" 的名额并保留原记录？\n该参与者不会重新入池，可在开奖控制中补抽。",commit_status.bind(k,state,reason.text)))
+
+func commit_status(k:String,state:String,reason:String):
+	if active.change_status(k,state,reason):
+		play("ok")
+		if state!="redeemed" and view.mode=="result":
+			waiting()
+		show_section(4)
+		notify(active.pool[k].ticket+"  ·  "+STATUS[state]+"，已保存")
+	else:
+		notify(active.error,true)
+
+func devices():
+	var box:=card(body)
+	label(box,"演出窗口",21)
+	var h:=line(box)
+	var screens:=[]
+	for i in DisplayServer.get_screen_count():
+		screens.append("显示器 %d    %s"%[i+1,str(DisplayServer.screen_get_size(i))])
+	var monitors:=picker(h,screens,display_index)
+	monitors.item_selected.connect(func(i):display_index=i;save_settings())
+	button(h,"显示演出窗口",present,true)
+	button(h,"隐藏窗口",screen.hide)
+	button(h,"更换报名码",func():join_texture=null;show_join())
+	hint(box,"请使用系统扩展桌面。异屏全屏显示，同屏以独立窗口预览。二维码请选择报名入口 PNG，切换活动后重新载入。")
+	var options:=line(box)
+	label(options,"舞台配色",15,MUTED)
+	var colors:=picker(options,["星河蓝","朱砂红","松石绿"],palette)
+	colors.item_selected.connect(func(i):palette=i;view.palette=i;save_settings())
+	var reduced:=check(options," 精简动效")
+	reduced.button_pressed=low_motion
+	reduced.toggled.connect(func(on):
+		low_motion=on
+		view.still=on
+		if on and view.mode=="result":
+			view.skip=true
+		save_settings())
+	var silence:=check(options," 关闭音效")
+	silence.button_pressed=muted
+	silence.toggled.connect(func(on):muted=on;sound.stop();save_settings())
+	var files:=card(body)
+	label(files,"本机数据与校验",21)
+	hint(files,"当前目录   "+active.storage.folder)
+	hint(files,"已提交 %d 次操作。开奖前请确认报名数据、名额及演出窗口。备份含姓名和学工号，请保存在受控位置。"%active.storage.revision)
+	var buttons:=line(files)
+	button(buttons,"打开数据目录",open_data)
+	button(buttons,"导出活动备份",func():choose(true,"*.zip ; 活动存档",backup,event_id+"-backup.zip"),true)
+	button(buttons,"重新校验记录",func():
+		var checkdb=Core.new(active.storage.folder)
+		if checkdb.blocked or checkdb.storage.digest!=active.storage.digest:
+			active._fail("记录校验未通过，停止操作并检查存档",true)
+			view.black=true
+			show_section(5)
+		else:
+			notify(checkdb.storage.warning if checkdb.storage.warning else "当前活动记录完整"))
+	if active.locked():
+		hint(files,"名单 SHA-256   "+active.fingerprint)
+
+func backup(path:String):
+	var zip:=ZIPPacker.new()
+	if zip.open(path)!=OK:
+		notify("无法创建备份文件",true)
+		return
+	var ok:=true
+	var dir:String=active.storage.folder
+	for file in DirAccess.get_files_at(dir):
+		if not file.ends_with(".json") and not file.ends_with(".json.bak"):
+			continue
+		var bytes:=FileAccess.get_file_as_bytes(dir.path_join(file))
+		if bytes.is_empty() or zip.start_file(file)!=OK or zip.write_file(bytes)!=OK or zip.close_file()!=OK:
+			ok=false
+			break
+	if zip.close()!=OK or not ok:
+		notify("导出失败，请勿使用该备份",true)
+	else:
+		notify("活动存档已导出，请限制访问")
