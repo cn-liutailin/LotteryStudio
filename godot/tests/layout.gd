@@ -226,6 +226,26 @@ func run():
 				await settle()
 				check(main.body.find_children("*","Button",true,false).any(func(b):return b.has_method("open_list")),"CSV columns available")
 				fit("CSV")
+	var real:=event_template()
+	real.id="DELETE-CONFIG-TEST"
+	main.open_session(real.id,"live",real,1)
+	for dims in [Vector2i(440,490),Vector2i(1024,600),Vector2i(1320,810)]:
+		root.size=dims
+		main.show_section(1)
+		await settle()
+		fit("live event management")
+		var remove=main.body.find_child("DeleteEvent",true,false)
+		main.scroll.ensure_control_visible(remove)
+		await settle()
+		click(remove.get_global_rect().get_center(),remove)
+		await settle()
+		fit("delete guard")
+		check(main.body.find_child("DeleteID",true,false).is_visible_in_tree(),"deletion prompt visible")
+		check(main.body.find_child("ConfirmDelete",true,false).disabled,"delete disabled initially")
+		for control in ["DeleteID","ConfirmDelete"]:
+			check(main.scroll.get_global_rect().encloses(main.body.find_child(control,true,false).get_global_rect()),control+" scrolled into view")
+		if OS.get_environment("LS_IMAGES")!="":
+			surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("delete-%d.png"%dims.x))
 	print("LAYOUT ",count," checks, failures ",failures)
 	quit(1 if failures else 0)
 

@@ -55,3 +55,37 @@ static func prepare(dest:String,legacy:String) -> String:
 	if DirAccess.dir_exists_absolute(dest) or DirAccess.rename_absolute(temp,dest)!=OK:
 		return "无法启用新的 data 目录，请检查目录权限或其他实例。"
 	return ""
+
+# Keep deleted journals on the same volume. Renaming the whole folder preserves
+# revision files, mirrors, and both QR images without rebuilding any records.
+const Codec=preload("res://core/codec.gd")
+
+static func trash_id(entry:String) -> String:
+	var id:=entry.get_basename().trim_prefix("event_")
+	if not Codec.valid_event(id) or id==Codec.DEMO: return ""
+	if not Codec.matches(entry.get_extension(),"^[0-9]{16}\\z"): return ""
+	return id if entry=="event_"+id+"."+entry.get_extension() else ""
+
+static func trash_entries(base:String) -> Array[String]:
+	var entries:Array[String]=[]
+	var root_dir:=DirAccess.open(base)
+	if not root_dir or not root_dir.dir_exists("trash") or root_dir.is_link("trash"): return entries
+	var bin_dir:=DirAccess.open(base.path_join("trash"))
+	if not bin_dir: return entries
+	for entry in bin_dir.get_directories():
+		if not trash_id(entry).is_empty() and not bin_dir.is_link(entry): entries.append(entry)
+	entries.sort_custom(func(a,b):return a.get_extension()>b.get_extension())
+	return entries
+
+static func move_event(base:String,id:String,entry:String,restore:bool) -> bool:
+	if id.is_empty() or trash_id(entry)!=id: return false
+	var dir:=DirAccess.open(base)
+	if not dir or dir.is_link("live") or dir.is_link("trash"): return false
+	var live:="live/event_"+id
+	var archived:="trash/"+entry
+	var src:=archived if restore else live
+	var dst:=live if restore else archived
+	if not dir.dir_exists(src) or dir.is_link(src) or dir.is_link(dst): return false
+	if dir.dir_exists(dst) or dir.file_exists(dst): return false
+	if not dir.dir_exists(dst.get_base_dir()) and dir.make_dir(dst.get_base_dir())!=OK: return false
+	return dir.rename(src,dst)==OK

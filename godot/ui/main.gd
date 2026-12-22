@@ -134,8 +134,9 @@ func _setup_page():
 		for id in ids:
 			options.append(id_names[id]+"  /  "+id)
 		var choice:=picker(row,options)
+		choice.name="EventChoice"
 		choice.accessibility_name="已有活动"
-		button(row,"打开活动",func():open_session(ids[choice.selected],"live"))
+		button(row,"打开活动",func():open_session(ids[choice.selected],"live",{},1)).name="OpenEvent"
 	scroll=mount(content,ScrollContainer.new(),true)
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.follow_focus=true
@@ -144,6 +145,10 @@ func _setup_page():
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_layout()
 	event_form(true)
+	if not Portable.trash_entries(data_root).is_empty():
+		_trash_panel()
+		body.move_child(body.get_child(-1),0)
+		button(body,"导出网页配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
 
 func claim_lock() -> bool:
 	var lock:=data_root.path_join("writer")
@@ -307,7 +312,7 @@ func save_settings():
 func storage_path(id:String,kind:String) -> String:
 	return data_root.path_join("%s/event_%s"%[kind,id])
 
-func open_session(id:String,kind:String,new_config:Dictionary={}):
+func open_session(id:String,kind:String,new_config:Dictionary={},destination:=0):
 	if kind not in ["live","rehearsal"] or not Codec.valid_event(id) or id==Codec.DEMO:
 		return
 	var path:=storage_path(id,kind)
@@ -343,7 +348,7 @@ func open_session(id:String,kind:String,new_config:Dictionary={}):
 			prize=int(active.rounds.back().prize)
 		save_settings()
 	waiting()
-	show_section(0)
+	show_section(destination)
 	if active.storage.warning:
 		notify(active.storage.warning,true)
 	elif active.unpublished():
@@ -986,13 +991,14 @@ func events():
 		ids.append(id)
 		names.append(id_names[id]+"  /  "+id)
 	var select:=picker(switcher,names,maxi(0,ids.find(event_id)))
+	select.name="EventChoice"
 	select.accessibility_name="活动名称"
 	var row:=flow(switcher,9,false)
 	responsive(row,func(_w,_h):
 		row.custom_minimum_size.x=0 if switcher.vertical else (396 if mode=="live" else 177))
 	button(row,"打开活动",func():
 		var id=ids[select.selected]
-		open_session(id,"live"))
+		open_session(id,"live",{},1)).name="OpenEvent"
 	button(row,"创建活动",func():event_form(true),true)
 	if mode=="live":
 		button(row,"独立彩排",func():open_session(event_id,"rehearsal",active.config))
@@ -1008,6 +1014,149 @@ func events():
 			wrap_label(summary,"%s    /    %d 个名额    /    每轮 %d 人"%[p.name,p.total,p.batch])
 		if not id_names.is_empty() and mode!="live":
 			button(summary,"导出全部正式活动配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
+	if mode=="live":
+		_delete_panel(select,ids)
+		_trash_panel()
+
+# Only the opened live event is eligible. An uncommitted dropdown choice is never a target.
+func _delete_panel(select:Choice,ids:Array):
+	var target:=event_id
+	var model=active
+	var zone:=card(body,true,Color("fffafb"),16)
+	var header:=adaptive(zone,610)
+	var caption:=wrap_label(header,"当前活动   "+active.config.name+"   /   "+target,16)
+	var start:=button(header,"删除活动",Callable())
+	start.name="DeleteEvent"
+	style_button(start,"danger")
+	var guard:=stack(zone,10,true)
+	guard.hide()
+	rule(guard)
+	wrap_label(guard,"移入回收站后，活动将从本机列表和后续导出的网页配置中移除。名单、开奖记录、核销记录和二维码可一并恢复。",15,INK)
+	var redeemed:=0
+	for winner in model.winners.values():
+		if winner.state=="redeemed": redeemed+=1
+	wrap_label(guard,"名单 %d 人    ·    已抽 %d 轮    ·    已兑奖 %d 人"%[model.pool.size(),model.rounds.size(),redeemed],16,DANGER)
+	if model.unpublished():
+		hint(guard,"本场有待揭晓的结果。恢复活动后才能继续揭晓。",DANGER)
+	hint(guard,"删除会关闭本场大屏。已发布的网页需重新导出并发布配置，问卷需另行关闭。")
+	var ack:=check(guard,"我已核对锁定名单和开奖状态")
+	ack.name="DeleteAcknowledge"
+	ack.visible=model.locked()
+	wrap_label(guard,"请输入完整活动 ID 确认删除（区分大小写）",15,INK)
+	wrap_label(guard,target,18,DANGER)
+	var typed:=edit(guard,"","输入上方活动 ID")
+	typed.name="DeleteID"
+	typed.accessibility_name="确认删除的活动 ID"
+	var row:=flow(guard)
+	var cancel:=button(row,"取消",Callable(),true)
+	cancel.name="CancelDelete"
+	var submit:=button(row,"确认移入回收站",Callable())
+	submit.name="ConfirmDelete"
+	style_button(submit,"danger")
+	submit.disabled=true
+	var matches_selection:=func():
+		return select.selected>=0 and select.selected<ids.size() and ids[select.selected]==target
+	var allowed:=func():
+		return guard.is_visible_in_tree() and matches_selection.call() and typed.text==target and (not model.locked() or ack.button_pressed)
+	var close:=func():
+		guard.hide()
+		typed.clear()
+		ack.set_pressed_no_signal(false)
+		submit.disabled=true
+		start.show()
+	start.pressed.connect(func():
+		if not matches_selection.call(): return
+		start.hide()
+		guard.show()
+		typed.grab_focus()
+		_reveal_actions(submit))
+	cancel.pressed.connect(func():
+		close.call()
+		start.grab_focus())
+	select.item_selected.connect(func(_index):
+		close.call()
+		start.disabled=not matches_selection.call()
+		caption.text="请先打开选中的活动，再执行删除。" if start.disabled else "当前活动   "+model.config.name+"   /   "+target)
+	typed.text_changed.connect(func(_value):submit.disabled=not allowed.call())
+	ack.toggled.connect(func(_checked):submit.disabled=not allowed.call())
+	submit.pressed.connect(func():
+		if allowed.call(): _trash_current(target,model))
+
+func _trash_current(target:String,model):
+	if not owns_lock or has_pending_action or section!=1 or mode!="live" or model!=active or event_id!=target:
+		return
+	if active.blocked or active.config.id!=target or active.storage.folder!=storage_path(target,"live"):
+		return
+	var entry:="event_%s.%d"%[target,int(Time.get_unix_time_from_system()*1000000)]
+	if not Portable.move_event(data_root,target,entry,false):
+		notify("未能移入回收站。请检查活动目录是否被占用或缺少写入权限。",true)
+		return
+	settings.set_value("trash",entry,active.config.name)
+	id_names.erase(target)
+	intro_images=[null,null]
+	_setup_page()
+	notify("已移入回收站，可在本页恢复。请重新导出并发布网页配置。")
+	save_settings()
+
+func _trash_panel():
+	var entries:=Portable.trash_entries(data_root)
+	if entries.is_empty(): return
+	var panel:=card(body,true,Color("f9f7ff"),16)
+	var heading:=line(panel,8)
+	label(heading,"回收站  ·  %d"%entries.size(),18,INK,true)
+	var toggle:=button(heading,"查看已删除活动",Callable())
+	toggle.name="ShowTrash"
+	style_button(toggle,"subtle")
+	var details:=stack(panel,10,true)
+	details.hide()
+	hint(details,"仅保存在本机。恢复时保留原活动 ID，不会覆盖同名 ID 的活动。")
+	var options:=[]
+	for entry in entries:
+		var id:=Portable.trash_id(entry)
+		var stamp:=int(entry.get_extension())/1000000+28800
+		var date:=Time.get_datetime_string_from_unix_time(stamp,true).left(16)
+		options.append("%s   /   %s   ·   %s"%[settings.get_value("trash",entry,"已删除活动"),id,date])
+	var choice:=picker(details,options)
+	choice.name="TrashChoice"
+	choice.accessibility_name="选择要恢复的活动"
+	var info:=wrap_label(details,options[0],15,INK)
+	choice.item_selected.connect(func(i):info.text=options[i])
+	var row:=flow(details)
+	var restore:=button(row,"恢复活动",func():
+		if choice.is_inside_tree() and choice.selected>=0: _restore_event(entries[choice.selected]))
+	restore.name="RestoreEvent"
+	button(row,"打开数据目录",open_data)
+	toggle.pressed.connect(func():
+		details.visible=not details.visible
+		toggle.text="收起回收站" if details.visible else "查看已删除活动"
+		if details.visible:
+			choice.grab_focus()
+			_reveal_actions(restore))
+
+# The scroll range is updated after the newly expanded controls are laid out.
+func _reveal_actions(action:Control):
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(action) and action.is_visible_in_tree() and scroll.is_ancestor_of(action):
+		scroll.ensure_control_visible(action)
+
+func _restore_event(entry:String):
+	if not owns_lock or has_pending_action or section!=1: return
+	var id:=Portable.trash_id(entry)
+	if id.is_empty(): return
+	if id_names.has(id) or DirAccess.dir_exists_absolute(storage_path(id,"live")):
+		notify("活动 ID 已存在，未覆盖任何数据。请先核对当前活动。",true)
+		return
+	if not Portable.move_event(data_root,id,entry,true):
+		notify("恢复失败。请检查目录或写入权限，回收站记录已保留。",true)
+		return
+	id_names[id]=settings.get_value("trash",entry,id)
+	if settings.has_section_key("trash",entry): settings.erase_section_key("trash",entry)
+	show_section(1)
+	notify("已恢复 "+id+"，可从活动列表打开。")
+	save_settings()
+
+
 
 func event_form(fresh:bool,panel=null):
 	if fresh:
@@ -1064,8 +1213,7 @@ func event_form(fresh:bool,panel=null):
 			if cfg.id==Codec.DEMO or DirAccess.dir_exists_absolute(storage_path(cfg.id,"live")):
 				notify("活动 ID 已占用，请更换",true)
 				return
-			open_session(cfg.id,"live",cfg)
-			show_section(1)
+			open_session(cfg.id,"live",cfg,1)
 		elif active.setup(cfg):
 			id_names[event_id]=cfg.name
 			save_settings()
