@@ -26,7 +26,8 @@ func set_up_type():
 	for checked in [false,true]:
 		var path:="checked" if checked else "unchecked"
 		var fill:="#6943bd" if checked else "#ffffff"
-		var mark:='<path d="M5 10l3.5 3.5L15 6.5" fill="none" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>' if checked else ""
+		var check_svg:String=Glyph.SVG["check"]
+		var mark:='<g transform="translate(3 3) scale(0.292)">'+check_svg.substr(check_svg.find(">")+1).trim_suffix("</svg>")+'</g>' if checked else ""
 		var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="%s" stroke="#6943bd" stroke-width="1.7"/>%s</svg>'%[fill,mark]
 		theme.set_icon(path,"CheckBox",DPITexture.create_from_string(svg))
 	theme.set_stylebox("panel","PopupMenu",inked(PAPER,13,9,0))
@@ -113,7 +114,7 @@ func nav_button(parent,caption:String,index:int,current:bool,action:Callable):
 	row.offset_left=14
 	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var fg:=VIOLET if current else Color("605475")
-	glyph(row,["stage","calendar","users","cup","scan","display"][index],fg,22)
+	glyph(row,["stage","calendar","users","cup","scan","display"][index],fg,24)
 	var title:=label(row,caption,16,fg)
 	if current: title.add_theme_font_override("font",bold)
 	title.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -248,8 +249,7 @@ func action_arrow(b:Button):
 		var color:=Color("948da4") if b.disabled else INK
 		var x:=b.size.x*0.5+b.get_theme_font("font").get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,b.get_theme_font_size("font")).x*0.5+8
 		var a:=Vector2(x,roundf(b.size.y/2))
-		b.draw_line(a,a+Vector2(15,0),color,2.2,true)
-		b.draw_polyline(PackedVector2Array([a+Vector2(9,-6),a+Vector2(15,0),a+Vector2(9,6)]),color,2.2,true))
+		Glyph.paint(b,"arrow",a+Vector2(8,0),21,color))
 	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
 		b.get_theme_stylebox(state).content_margin_right=34
 

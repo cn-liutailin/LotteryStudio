@@ -77,7 +77,7 @@ static func participant(c: Dictionary) -> Dictionary:
 	p.merge({"name":c.name.strip_edges(),"id":c.id,"type":c.type,"display":p.ticket})
 	return p
 
-static func demo_people(n := 100) -> Array:
+static func demo_people(n := 1000) -> Array:
 	var list := []
 	for i in n:
 		var role := "staff" if i%5 == 0 else "student"

@@ -12,6 +12,17 @@ var error := ""
 var crypto := Crypto.new()
 
 static func demo_config() -> Dictionary:
+	var cfg:=event_template()
+	cfg["demo_schedule"]=true
+	cfg.prizes=[]
+	for title in ["第一轮抽奖","第二轮抽奖","第三轮抽奖"]:
+		cfg.prizes.append({"name":title,"total":10,"batch":10})
+	return cfg
+
+func scheduled() -> bool:
+	return config.get("id","")==Codec.DEMO and config.get("demo_schedule",false)
+
+static func event_template() -> Dictionary:
 	return {"id":Codec.DEMO,"name":"星愿之夜 · 演示场","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","min_year":1900,"max_year":2099,"form_url":"","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
 
 static func check_config(cfg: Dictionary) -> String:
@@ -132,6 +143,8 @@ func draw(index: int, count: int) -> bool:
 		return false
 	if unpublished() or not locked() or index < 0 or index >= config.prizes.size():
 		return _fail("请先锁定名单并公布上一轮结果")
+	if scheduled() and (index!=rounds.size() or count!=10):
+		return _fail("演示场按顺序开奖，每轮固定抽取 10 名")
 	if count < 1 or count > 100 or count > slots(index) or count > eligible_count():
 		return _fail("人数须在 1–100 之间，且不得超过剩余名额或候选人数")
 	var candidates := []

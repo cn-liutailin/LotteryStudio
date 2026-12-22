@@ -6,7 +6,7 @@ func _init():
 	for n in [1000,10000]:
 		var path="user://capacity_"+str(Time.get_ticks_usec())
 		var s=Core.new(path)
-		var cfg=Core.demo_config()
+		var cfg=Core.event_template()
 		cfg.prizes[0].total=n
 		assert(s.setup(cfg))
 		var f=FileAccess.open(path+"/in.csv",FileAccess.WRITE)

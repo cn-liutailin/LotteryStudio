@@ -100,8 +100,9 @@ func sync_frame(clock:float):
 	age=-1.0
 	if view.mode=="result":
 		age=10.0 if still or view.get("skip",false) else maxf(0.0,now-view.t)
-	var idle:bool=still or view.mode=="join"
-	var signature:=str([view.mode,skin,view.get("title"),view.get("hint"),view.get("t"),view.get("offset"),view.get("qr"),view.get("footer"),view.get("codes"),idle])
+	var settled:=age>=2.25 and now-float(view.get("item_t",-1.0))>=0.22
+	var idle:bool=still or view.mode=="join" or settled
+	var signature:=str([view.mode,skin,view.get("title"),view.get("hint"),view.get("t"),view.get("offset"),view.get("qr"),view.get("footer"),view.get("codes"),view.get("single"),view.get("total"),view.get("practice"),idle])
 	if idle and signature==previous:
 		return
 	previous=signature
@@ -109,15 +110,18 @@ func sync_frame(clock:float):
 	w=minf(2440,size.x/sc)
 	cx=w/2.0
 	origin=(size-Vector2(w,900)*sc)*0.5
-	var move:=smoothstep(1.54,2.06,age)
-	center=Vector2(lerpf(cx,w*0.191,move),431)
-	ratio=lerpf(1.0,minf(0.79,w/2180.0),move)
+	var move:=smoothstep(1.39,1.80,age)
+	center=Vector2(cx,440)
+	ratio=0.84*(1.0-0.25*move)
 	backdrop.show()
 	backdrop.queue_redraw()
-	toy.visible=view.mode!="join"
+	toy.visible=view.mode!="join" and move<1.0
+	toy.modulate.a=1.0-move
 	toy.size=Vector2.ONE*659.0*ratio*sc
 	toy.position=origin+center*sc-toy.size*0.5
 	if view.mode!="join":
+		machine.update_show(now,view.mode=="charge",age,skin,still)
+	if toy.visible:
 		# The machine occupies a square in a 1200 x 900 safe area.
 		# Snap only the internal allocation, never the public text or border layer.
 		var span:=minf(size.y/900.0,size.x/1200.0)*659.0
@@ -125,7 +129,6 @@ func sync_frame(clock:float):
 		var res:=clampi(ceili(minf(px*1.9,px+1024.0)/64.0)*64,448,4096)
 		if layer.size.x!=res:
 			layer.size=Vector2i(res,res)
-		machine.update_show(now,view.mode=="charge",age,skin,still)
 		layer.render_target_update_mode=SubViewport.UPDATE_ONCE
 	else:
 		layer.render_target_update_mode=SubViewport.UPDATE_DISABLED
@@ -187,23 +190,18 @@ func _spark(surface:Control,at:Vector2,r:float,color:Color,angle:=0.0,points:=4,
 		surface.draw_polyline(vertices,INK,maxf(0.8,stroke*sc),true)
 	surface.draw_set_transform_matrix(tr)
 
-func _pill(at:Vector2,width:float,height:float,col:Color,text:String,fs:int):
-	_box(Rect2(at-Vector2(width,height)*0.5,Vector2(width,height)),col,roundi(height/2),3,4)
-	_word(text,at,fs,INK,width-28)
-
 func _draw_backdrop():
 	if view.is_empty() or view.get("black",false): return
 	backdrop.draw_rect(Rect2(Vector2.ZERO,size),Color.BLACK)
 	backdrop.draw_set_transform(origin,0.0,Vector2.ONE*sc)
 	var time:=0.0 if still else now
 	var colors:Array=THEMES[skin]
-	backdrop.draw_rect(Rect2(0,0,w,900),Color("fdfbff"))
-	# 0.2.1's dotted paper is generated from circles, not a scaled texture.
-	for row in 25:
-		for col in ceili(w/36.0):
-			var pos:=Vector2(4+col*36,4+row*36)
-			if pos.x<w:
-				backdrop.draw_circle(pos,1.95,Color(INK,0.073),true,-1,true)
+	backdrop.draw_rect(Rect2(0,0,w,900),Color("faf8ff"))
+	if view.mode=="join" or age>=1.8: return
+	var fade:=1.0-smoothstep(1.39,1.80,age)
+	if fade<1:
+		_disc(backdrop,center,291*ratio,Color(colors[1],fade))
+		return
 	var radius:=291.0*ratio
 	_disc(backdrop,center,radius+22*ratio,colors[1],5)
 	_disc(backdrop,center,radius,colors[1])
@@ -244,45 +242,61 @@ func _ribbons(time:float,progress:float):
 		else:
 			draw_line(p,p+Vector2.from_angle(time*4+i)*19,tint,8,true)
 
-func _tickets(time:float):
+func _ticket_text(code:String,at:Vector2,fs:int,room:float):
+	var parts:=code.split(" · ")
+	var ink:=Color("896787") if parts[0]=="已取消" else INK
+	if parts.size()==1:
+		_word(parts[0],at,fs,ink,room)
+	else:
+		_word(parts[0],at-Vector2(0,0.23*fs),roundi(fs*0.76),ink,room)
+		_word("识别码  "+parts[1],at+Vector2(0,0.44*fs),roundi(fs*0.35),Color("705691"),room)
+
+func _tickets():
 	var n:int=view.codes.size()
-	if n==0:
+	if n==0 or age<1.8: return
+	var f:=smoothstep(1.8,2.16,age)
+	var rise:=32.0*(1.0-f)
+	var offset:=int(view.get("offset",0))
+	if n==1:
+		# In individual mode there is only one public number in view.codes.
+		if not still and view.has("item_t"):
+			rise+=18.0*(1.0-smoothstep(0,0.20,now-float(view.item_t)))
+		var at:=Vector2(cx,472+rise)
+		if view.get("single",false):
+			_word("第 %d 位   /   共 %d 位"%[offset+1,view.total],Vector2(cx,309+rise),32,Color("715c95"),w-120)
+		_ticket_text(view.codes[0],at,174,minf(1220,w*0.82))
 		return
-	var x0:=w*0.367
-	var right:=w-68.0
-	var columns:=2 if n>4 else 1
+	# Choose enough columns to fit the full published batch (up to 100).
+	var columns:=1 if n<=4 else 2
+	if n>10: columns=clampi(ceili(sqrt(n*w/900.0/3.8)),3,10)
 	var rows:=ceili(n/float(columns))
-	var cw:=minf((right-x0)/columns,815)
-	var ch:=minf(550.0/rows,270 if n==1 else 186)
-	var gap:=15.0
+	var cw:=minf(w*0.84/columns,685 if columns==1 else 534)
+	var ch:=minf(610.0/rows,194)
+	var cell:=Vector2(cw-minf(32,cw*0.071),ch*0.79)
+	var index_space:=cell.x*0.109 if cell.x>295 else 0.0
+	var room:=cell.x-index_space*2.45-cell.x*0.08
+	# Fit the widest ticket once to keep all rows at the same type size.
+	var fs:=roundi(ch*0.52)
+	for code in view.codes:
+		var width:=font.get_string_size(code.get_slice(" · ",0),HORIZONTAL_ALIGNMENT_LEFT,-1,100).x
+		fs=mini(fs,maxi(1,floori(98.0*room/maxf(1,width))))
+	var face:=StyleBoxFlat.new()
+	face.set_corner_radius_all(roundi(minf(23,cell.y*0.22)))
+	face.corner_detail=24
+	face.bg_color=Color.WHITE
+	face.set_border_width_all(2 if rows<=5 else 1)
+	face.border_color=Color("e6def6")
+	face.anti_aliasing_size=clampf(1.0/sc,0.4,2.0)
 	for i in n:
 		var row:=floori(i/float(columns))
 		var count:=mini(columns,n-row*columns)
-		var at:=Vector2((x0+right)/2+(i%columns-(count-1)*0.5)*cw,448+(row-(rows-1)*0.5)*ch)
-		var f:=clampf((time-1.65-i*minf(0.12,0.75/n))/0.36,0,1)
-		if f<=0.0:
-			continue
-		# Travel a short distance and settle. Keep the glyphs at their final size.
-		var offset:float=28.0*pow(1-f,3)-4.0*sin(PI*f)
-		_transform(at+Vector2(0,offset))
-		var size2:=Vector2(cw-gap,ch-gap)
-		var rect:=Rect2(-size2*0.5,size2)
-		var tint:Color=[GOLD,PINK,MINT,SKY,LAV][i%5]
-		_box(rect,PAPER,mini(28,roundi(ch*0.22)),4,5)
-		var bw:=clampf(cw*0.17,54,110)
-		var med:=Vector2(rect.position.x+bw/2,0)
-		var r:=minf(bw*0.32,size2.y*0.30)
-		_disc(self,med,r,tint)
-		_disc(self,med,r,INK,3)
-		_word("%02d"%(i+1+int(view.get("offset",0))),med,roundi(1.12*r),INK,1.65*r)
-		var x:=rect.position.x+bw
-		draw_dashed_line(Vector2(x,rect.position.y+10),Vector2(x,-rect.position.y-10),Color(INK,0.33),2.5,7)
-		var parts:PackedStringArray=view.codes[i].split(" · ")
-		var room:=size2.x-bw-26
-		var is_void:=parts[0]=="已取消"
-		_word(parts[0],Vector2(bw/2,-ch*0.13 if parts.size()>1 else 0),mini(118,roundi(ch*(0.49 if parts.size()>1 else 0.61))),Color("986887") if is_void else INK,room)
-		if parts.size()>1:
-			_word("识别码  "+parts[1],Vector2(bw/2,ch*0.235),mini(29,roundi(ch*0.21)),Color("67428b"),room)
+		var x:=cx+(i%columns-(count-1)*0.5)*cw
+		var y:=(488.0 if view.hint.is_empty() and view.footer.is_empty() else 457.0)+(row-(rows-1)*0.5)*ch+rise
+		_transform(Vector2(x,y))
+		draw_style_box(face,Rect2(-cell*0.5,cell))
+		if index_space>0:
+			_word("%02d"%(offset+i+1),Vector2(-cell.x*0.5+index_space*0.82,0),mini(25,roundi(ch*0.21)),Color("8672a7"),index_space*0.78)
+		_ticket_text(view.codes[i],Vector2(index_space*0.26,0),fs,room)
 	_transform()
 
 func _draw():
@@ -291,22 +305,21 @@ func _draw():
 		return
 	_transform()
 	if view.mode=="join":
-		_box(Rect2(cx-275,169,550,550),Color.WHITE,38,5,9)
+		_box(Rect2(cx-275,169,550,550),Color.WHITE,38,3)
 		var square:=Rect2((origin+Vector2(cx-252,192)*sc).round(),Vector2.ONE*roundf(504*sc))
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 		draw_texture_rect(view.qr,square,false)
 		_transform()
-	else:
-		if age>1.03 and age<3.62:
-			_ribbons(age,(age-1.03)/2.59)
-		if view.mode=="result":
-			_tickets(age)
-	var title:String=view.title
-	var width:=minf(w-540,font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,55).x+95)
-	_box(Rect2(cx-width/2,29,width,87),PAPER,43,4,6)
-	_word(title,Vector2(cx,72),55,INK,width-64)
-	_pill(Vector2(126,71),170,53,GOLD if view.practice else MINT,"演练模式" if view.practice else "现场开奖",25)
-	var tag:String={"ready":"幸 运 开 场","charge":"即 将 揭 晓","result":"中 奖 名 单","join":"扫 码 领 号"}[view.mode]
-	_pill(Vector2(w-126,71),184,53,THEMES[skin][0],tag,24)
-	_word("幸运扭蛋  ·  正在揭晓" if age>=0 and age<1.62 else view.hint,Vector2(cx,792),41,INK,w-135)
-	_word(view.footer,Vector2(cx,854),25,Color("705b92"),w-120)
+	elif view.mode=="result":
+		if age>1.03 and age<1.8:
+			_ribbons(age,(age-1.03)/0.77)
+		_tickets()
+	_word(view.title,Vector2(cx,95),56,INK,w-410)
+	if view.practice:
+		_word(view.get("practice_label","演示模式"),Vector2(108,92),23,Color("856fa5"),150)
+	var hint:String=view.hint
+	if age>=0:
+		if age<1.8: hint="正在揭晓"
+		elif not view.footer.is_empty(): hint=view.footer
+	if not hint.is_empty():
+		_word(hint,Vector2(cx,813),31 if age>=1.8 else 38,Color("654d89"),w-160)

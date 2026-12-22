@@ -24,7 +24,7 @@ func _init():
 	expect(C.time_text("2026/1/9 7:08")=="2026-01-09 07:08:00","time normalization")
 	expect(C.time_text("2026-12-31T12:59:00+08:00")=="2026-12-31 12:59:00","ISO")
 	var s=Core.new(work)
-	expect(s.setup(Core.demo_config()),"setup")
+	expect(s.setup(Core.event_template()),"setup")
 	expect(not s.draw(0,1),"block before lock")
 	var data=Importer.new()
 	expect(data.load_file(fixture+"rehearsal.csv")=="","CSV read")

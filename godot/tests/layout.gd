@@ -74,6 +74,37 @@ func run():
 	surface.notify_mouse_entered()
 	main.muted=true
 	await settle()
+	var one=main.body.find_child("OneNumber",true,false)
+	click(one.get_global_rect().get_center(),one)
+	await settle()
+	check(main.single_mode and one.button_pressed,"single choice selected")
+	check(main.active.draw(0,10),"draw 10 in fixed schedule")
+	main.charge()
+	main.reveal()
+	main.view.skip=true
+	await settle()
+	check(main.view.codes.size()==1,"one code on air")
+	click(main.next_btn.get_global_rect().get_center(),main.next_btn)
+	await settle()
+	check(main.view.offset==1,"next from pointer")
+	for dims in [Vector2i(440,490),Vector2i(1024,600),Vector2i(3840,2160),Vector2i(1320,810)]:
+		root.size=dims
+		await settle()
+		fit("one winner")
+	var show_all=main.body.find_child("AllNumbers",true,false)
+	click(show_all.get_global_rect().get_center(),show_all)
+	await settle()
+	check(not main.single_mode and main.view.codes.size()==10,"switch to all by pointer")
+	for id in main.Glyph.NAMES:
+		var clean:=true
+		for dim in [17,20,24,30,36,48,57]:
+			var icon:Texture2D=main.Glyph.texture_for(id,dim)
+			if not icon or icon.get_size()!=Vector2(dim,dim) or icon.get_image().get_used_rect().size.x<dim*0.25:
+				clean=false
+				printerr("icon ",id," @ ",dim)
+		check(clean,"IconPark SVG raster at native size "+id)
+	main.open_session("STUDIO-DEMO","rehearsal",main.Core.event_template(),true)
+	await settle()
 	var incoming:=Vector2i(1320,810)
 	root.size=incoming
 	await settle()

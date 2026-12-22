@@ -1,0 +1,25 @@
+IconPark Outline | ByteDance
+https://iconpark.oceanengine.com/official
+https://github.com/bytedance/IconPark
+Licensed under the Apache License, Version 2.0. The full text is bundled in camera/Apache-2.0.txt.
+SVG subset from the Iconify icon-park-outline collection via IconsDB.
+LotteryStudio changes (2026-12-22) include normalized SVG dimensions, white masks,
+state-dependent tint, direction flipping, and embedding in godot/ui/glyph.gd.
+
+https://iconsdb.app/icon/icon-park-outline/gift
+https://iconsdb.app/icon/icon-park-outline/calendar-three
+https://iconsdb.app/icon/icon-park-outline/peoples
+https://iconsdb.app/icon/icon-park-outline/trophy
+https://iconsdb.app/icon/icon-park-outline/scanning
+https://iconsdb.app/icon/icon-park-outline/computer
+https://iconsdb.app/icon/icon-park-outline/target
+https://iconsdb.app/icon/icon-park-outline/check-one
+https://iconsdb.app/icon/icon-park-outline/ticket
+https://iconsdb.app/icon/icon-park-outline/replay-music
+https://iconsdb.app/icon/icon-park-outline/right-one
+https://iconsdb.app/icon/icon-park-outline/two-dimensional-code
+https://iconsdb.app/icon/icon-park-outline/plus
+https://iconsdb.app/icon/icon-park-outline/minus
+https://iconsdb.app/icon/icon-park-outline/arrow-right
+https://iconsdb.app/icon/icon-park-outline/down-one
+https://iconsdb.app/icon/icon-park-outline/check

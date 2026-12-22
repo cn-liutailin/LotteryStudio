@@ -41,7 +41,7 @@ func run():
 	main.active = Core.new("user://camera-test")
 	var entry = Codec.demo_people(1)[0]
 	var model = main.active
-	expect(model.setup(Core.demo_config()) and model.lock_pool([entry],"synthetic") and model.draw(0,1),"test round")
+	expect(model.setup(Core.event_template()) and model.lock_pool([entry],"synthetic") and model.draw(0,1),"test round")
 	main.show_section(4)
 	cam = main.body.get_child(0).get_child(0).get_child(1)
 	cam.ticket.connect(func(v):received.append(v))

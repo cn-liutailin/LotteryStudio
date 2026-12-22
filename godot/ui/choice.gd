@@ -1,6 +1,7 @@
 extends Button
 ## A local overlay keeps lists in this window even with an external projector.
 signal item_selected(index:int)
+const Glyph=preload("res://ui/glyph.gd")
 const INK:=Color("34244f")
 const VIOLET:=Color("6745bb")
 const ACTIVE:=Color("eee8ff")
@@ -58,9 +59,7 @@ func _exit_tree():
 func _draw():
 	var x:=size.x-21
 	var y:=roundf(size.y/2)
-	var d:= -1.0 if overlay else 1.0
-	var ink:=Color("958ba8") if disabled else VIOLET
-	draw_polyline(PackedVector2Array([Vector2(x-5,y-2*d),Vector2(x,y+3*d),Vector2(x+5,y-2*d)]),ink,2.4,true)
+	Glyph.paint(self,"down",Vector2(x,y),21,Color("958ba8") if disabled else VIOLET,overlay!=null)
 
 func _sync():
 	text=items[selected] if selected>=0 else placeholder
@@ -169,7 +168,7 @@ func open_list():
 		if i==selected:
 			b.draw.connect(func():
 				var at:=Vector2(b.size.x-18,b.size.y*0.5)
-				b.draw_polyline(PackedVector2Array([at+Vector2(-6,0),at+Vector2(-2,4),at+Vector2(6,-5)]),VIOLET,2.4,true))
+				Glyph.paint(b,"check",at,17,VIOLET))
 		b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
 		b.pressed.connect(_commit.bind(i))
 		rows.add_child(b)
