@@ -1,0 +1,5 @@
+# Keep the CSV fixture byte-for-byte identical on Windows and other systems.
+/tests/rehearsal.csv -text
+*.dll binary
+*.png binary
+*.jpg binary

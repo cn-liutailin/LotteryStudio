@@ -17,3 +17,18 @@ __pycache__/
 Thumbs.db
 /data/
 /data.import-*/
+
+# Operator data, local credentials and backups
+/godot/data/
+/godot/data.import-*/
+/backups/
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+export_credentials.cfg
+*.bundle
+*.log
