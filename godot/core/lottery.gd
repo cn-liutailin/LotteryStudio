@@ -194,7 +194,10 @@ func export_csv(path: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if not f:
 		return false
-	f.store_string("\uFEFF")
+	# GDScript's string path can discard a leading U+FEFF. Write the UTF-8 signature as bytes.
+	if not f.store_buffer(PackedByteArray([0xEF, 0xBB, 0xBF])):
+		f.close()
+		return false
 	f.store_csv_line(["活动","轮次","奖项","抽奖号","识别码","姓名","学工号","开奖UTC","状态","处理UTC","依据"])
 	for k in winners:
 		var w = winners[k]
