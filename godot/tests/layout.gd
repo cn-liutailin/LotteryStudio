@@ -150,6 +150,8 @@ func run():
 	check(main.prize==1 and main.body.find_child("PrizeChoice",true,false).selected==1 and main.active.storage.revision==rev,"Enter commits once without drawing")
 	main.show_section(1)
 	main.event_form(true)
+	var prizes=main.body.find_children("*","TextEdit",true,false)[0]
+	check(prizes.editable and prizes.text.strip_edges()=="第一轮抽奖 | 10 | 10\n第二轮抽奖 | 10 | 10\n第三轮抽奖 | 10 | 10","three editable default prize rounds")
 	var title=main.body.find_children("*","LineEdit",true,false)[0]
 	title.text="迎新晚会 - 未保存"
 	root.size=Vector2i(440,490)

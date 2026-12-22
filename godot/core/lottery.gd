@@ -11,12 +11,16 @@ var blocked := false
 var error := ""
 var crypto := Crypto.new()
 
+static func default_round_prizes() -> Array:
+	var prizes:=[]
+	for title in ["第一轮抽奖","第二轮抽奖","第三轮抽奖"]:
+		prizes.append({"name":title,"total":10,"batch":10})
+	return prizes
+
 static func demo_config() -> Dictionary:
 	var cfg:=event_template()
 	cfg["demo_schedule"]=true
-	cfg.prizes=[]
-	for title in ["第一轮抽奖","第二轮抽奖","第三轮抽奖"]:
-		cfg.prizes.append({"name":title,"total":10,"batch":10})
+	cfg.prizes=default_round_prizes()
 	return cfg
 
 func scheduled() -> bool:

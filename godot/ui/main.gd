@@ -1038,6 +1038,7 @@ func event_form(fresh:bool,panel=null):
 		cfg.name=""
 		cfg.start=today+" 17:00:00"
 		cfg.end=today+" 20:00:00"
+		cfg.prizes=Core.default_round_prizes()
 	label(panel,"创建正式活动" if fresh else "编辑当前活动",20)
 	var namebox:=form_row(panel,"活动名称",cfg.name,"例如  校园迎新晚会")
 	var idbox:=form_row(panel,"活动 ID",cfg.id)
