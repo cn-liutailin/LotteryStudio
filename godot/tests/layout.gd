@@ -97,7 +97,7 @@ func run():
 	key(KEY_END)
 	key(KEY_ESCAPE)
 	check(pick.selected==0 and pick.overlay==null and pick.has_focus(),"keyboard cancellation")
-	for dims in [Vector2i(440,490),Vector2i(585,670),Vector2i(700,850),Vector2i(820,590),Vector2i(1024,600),Vector2i(1366,768),Vector2i(1920,1080),incoming]:
+	for dims in [Vector2i(440,490),Vector2i(585,670),Vector2i(700,850),Vector2i(820,590),Vector2i(1024,600),Vector2i(1366,768),Vector2i(1920,1080),Vector2i(3840,2160),incoming]:
 		root.size=dims
 		await settle()
 		fit("control")

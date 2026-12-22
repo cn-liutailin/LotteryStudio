@@ -18,6 +18,7 @@ var sheet:Panel
 var scroller:ScrollContainer
 var rows:VBoxContainer
 var cursor:=-1
+var motion_allowed:Callable
 var max_text:=0.0
 var last_anchor:=Rect2()
 var last_bounds:=Vector2.ZERO
@@ -33,7 +34,8 @@ func _ready():
 		sb.bg_color=Color("f4f2f8") if state=="disabled" else (Color("f9f7ff") if state!="normal" else Color.WHITE)
 		sb.border_color=Color("d1c9e0") if state in ["disabled","normal"] else VIOLET
 		sb.set_border_width_all(2 if state in ["focus","pressed"] else 1)
-		sb.set_corner_radius_all(11)
+		sb.set_corner_radius_all(13)
+		sb.corner_detail=18
 		sb.content_margin_left=13
 		sb.content_margin_right=39
 		sb.content_margin_top=7
@@ -118,7 +120,8 @@ func open_list():
 	sheet.mouse_filter=Control.MOUSE_FILTER_STOP
 	var sb:=StyleBoxFlat.new()
 	sb.bg_color=Color.WHITE
-	sb.set_corner_radius_all(14)
+	sb.set_corner_radius_all(15)
+	sb.corner_detail=20
 	sb.border_color=Color("9180be")
 	sb.set_border_width_all(1)
 	sb.shadow_size=10
@@ -171,6 +174,9 @@ func open_list():
 		b.pressed.connect(_commit.bind(i))
 		rows.add_child(b)
 	_place()
+	if motion_allowed.is_valid() and motion_allowed.call():
+		sheet.modulate.a=0.32
+		sheet.create_tween().tween_property(sheet,"modulate:a",1.0,0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	set_process(true)
 	set_process_input(true)
 	queue_redraw()

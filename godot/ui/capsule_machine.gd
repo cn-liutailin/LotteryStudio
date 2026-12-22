@@ -112,7 +112,7 @@ func _rim(bottom:float,top:float,h:float,b:float,y:float,col:Color,ink:float) ->
 	return _part(rig,Shapes.new().drum(bottom,top,h,b),Vector3.UP*y,col,ink)
 
 func _capsule(root:Node3D,color:Color,split:=false):
-	var shell:=Shapes.new().shell(RAD,0.0,PI/2,10,28)
+	var shell:=Shapes.new().shell(RAD,0.0,PI/2,16,48)
 	for side in [-1,1]:
 		var half_node:=_group(root,"Lid" if side==1 else "Cup",Vector3.UP*0.009*side)
 		_part(half_node,shell,Vector3.ZERO,color if side==1 else CREAM,0.015)
@@ -150,7 +150,7 @@ func _ready():
 			_plate(Vector3(0.03,0.082,0.76),0.014,0.012,Vector3(1.581*s,-1.21+0.182*j,0),Color("a34f93"),0.006)
 	_rim(1.265,1.205,0.22,0.05,0.037,GOLD,0.032)
 	_rim(1.16,1.15,0.061,0.018,0.172,INK,0)
-	var globe:=_part(rig,Shapes.new().shell(1.39,-0.875,1.26,40,80),CENTER,CREAM)
+	var globe:=_part(rig,Shapes.new().shell(1.39,-0.875,1.26,64,144),CENTER,CREAM)
 	var glass:=ShaderMaterial.new()
 	glass.shader=Shader.new()
 	glass.shader.code=GLASS
@@ -158,7 +158,7 @@ func _ready():
 	globe.material_override=glass
 	skins.append(_rim(0.635,0.482,0.32,0.057,2.595,PINK,0.035))
 	_rim(0.625,0.635,0.05,0.018,2.455,Color("dd78ac"),0.018)
-	_part(rig,Shapes.new().star(0.209,0.095),Vector3(0,2.645,0.605),GOLD,0.025)
+	_part(rig,Shapes.new().star(0.209,0.095),Vector3(0,2.645,0.69),GOLD,0.025)
 	# A reproducible, visual-only granular simulation. No link to the lottery RNG.
 	for i in 16:
 		var layer:=0 if i<5 else (1 if i<12 else 2)

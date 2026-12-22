@@ -21,7 +21,6 @@ var stage:Control
 var sound:AudioStreamPlayer
 var muted := false
 var palette := 0
-var low_motion := false
 var view := {"black":false}
 var join_texture: Texture2D
 var prize := 0
@@ -51,8 +50,7 @@ func _ready():
 	get_window().title="LotteryStudio   /   晚会抽奖工作台"
 	get_window().min_size=Vector2i(440,490)
 	get_viewport().gui_embed_subwindows=false
-	ui_font = SystemFont.new()
-	ui_font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC"])
+	ui_font=DeviceType.make()
 	theme=Theme.new()
 	theme.default_font=ui_font
 	theme.default_font_size=16
@@ -125,7 +123,11 @@ func setup_screen():
 	screen=Window.new()
 	screen.title="LotteryStudio  |  演出"
 	screen.visible=false
-	screen.size=Vector2i(960,540)
+	screen.size=Vector2i(1280,720)
+	# Keep the audience display independent from the control room's UI scale.
+	screen.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
+	screen.content_scale_size=Vector2i.ZERO
+	screen.content_scale_factor=1.0
 	screen.close_requested.connect(func():screen.hide())
 	screen.exclusive=false
 	screen.transient=false
@@ -147,7 +149,7 @@ func present():
 	var count:=DisplayServer.get_screen_count()
 	display_index=clampi(display_index,0,count-1)
 	var area:=DisplayServer.screen_get_usable_rect(display_index)
-	screen.size=Vector2i(960,540).min(area.size)
+	screen.size=area.size if display_index!=get_window().current_screen and count>1 else Vector2i(1280,720).min(area.size)
 	screen.position=area.position+(area.size-screen.size)/2
 	screen.show()
 	screen.current_screen=display_index
@@ -321,7 +323,7 @@ func _layout():
 	if not is_instance_valid(rail) or not is_inside_tree():
 		return
 	var pixels:=get_window().size
-	var zoom:=clampf(minf(pixels.x/1580.0,pixels.y/906.0),1.0,1.65)
+	var zoom:=clampf(minf(pixels.x/1580.0,pixels.y/906.0),1.0,3.25)
 	if not is_equal_approx(get_window().content_scale_factor,zoom):
 		get_window().content_scale_factor=zoom
 	var full:=size.x>=1024 and size.y>=565
@@ -344,6 +346,7 @@ func _layout():
 		arrange.emit(_usable(),size.y)
 
 func show_section(index:int):
+	var changing:=section!=index
 	section=index
 	clear(nav)
 	clear(content)
@@ -400,6 +403,9 @@ func show_section(index:int):
 		3: history()
 		4: redeem()
 		5: devices()
+	if changing and not low_motion:
+		body.modulate.a=0.4
+		body.create_tween().tween_property(body,"modulate:a",1.0,0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func mode_label() -> String:
 	return {"live":"正式活动","demo":"演示模式","rehearsal":"彩排模式"}[mode]
@@ -502,6 +508,8 @@ func _preview(parent:BoxContainer):
 	var join:=button(cues,"报名码",show_join)
 	var intro:=button(cues,"介绍奖项",_show_prize)
 	intro.disabled=active.unpublished()
+	var spring:=mount(cues,Control.new(),true) as Control
+	spring.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var replay:=button(cues,"重播",func():display_round(selected_round,page))
 	replay.disabled=view.mode!="result"
 	replay.tooltip_text="F5  重播本页，保持原结果"
@@ -511,7 +519,12 @@ func _preview(parent:BoxContainer):
 	if view.mode=="join": style_button(join,"subtle")
 	if view.mode=="ready":
 		style_button(standby if view.title==active.config.name else intro,"subtle")
-	if view.mode=="result" and active.rounds[selected_round].keys_drawn.size()>10:
+	var cue_icons:=[]
+	for pair in [[standby,"display"],[join,"join"],[intro,"cup"],[replay,"replay"],[skip,"next"]]:
+		var action:Button=pair[0]
+		cue_icons.append(action_icon(action,pair[1],action.get_theme_color("font_color"),17))
+	var paged:bool=view.mode=="result" and active.rounds[selected_round].keys_drawn.size()>10
+	if paged:
 		var pages:=ceili(active.rounds[selected_round].keys_drawn.size()/10.0)
 		var next:=button(cues,"下一页  %d/%d"%[page+1,pages],func():display_round(selected_round,(page+1)%pages,true))
 		style_button(next,"subtle")
@@ -521,7 +534,12 @@ func _preview(parent:BoxContainer):
 	responsive(panel,func(width,height):
 		help.visible=width>=810 and height>=765
 		panel.add_theme_constant_override("separation",9 if height<740 else 12)
+		var room:float=width if parent.vertical else width-clampf(width*0.30,282,385)-16
+		var available:=room-35
+		for icon in cue_icons: icon.visible=available>=(635 if paged else 517)
+		spring.visible=available>=(519 if paged else 400)
 		for b in cues.get_children():
+			if b==spring: continue
 			b.add_theme_font_size_override("font_size",14 if width<980 else 15)
 			b.custom_minimum_size.y=36
 		fit.call())
@@ -531,18 +549,26 @@ func _count_field(parent:VBoxContainer,max_n:int):
 	label(count_title,"本轮抽取人数",15,INK,true)
 	label(count_title,"最多 %d 人"%max_n,13,MUTED)
 	var stepper:=line(parent,7)
-	var minus:=button(stepper,"−",Callable())
+	var minus:=button(stepper,"",Callable())
 	var count:=edit(stepper,str(mini(max_n,int(active.config.prizes[prize].batch))),"人数",70)
 	count.name="Count"
 	count.alignment=HORIZONTAL_ALIGNMENT_CENTER
 	count.add_theme_font_override("font",bold)
 	count.add_theme_font_size_override("font_size",19)
 	count.accessibility_name="抽取人数"
-	var plus:=button(stepper,"+",Callable())
+	var plus:=button(stepper,"",Callable())
 	for b in [minus,plus]:
 		style_button(b,"subtle")
-		b.custom_minimum_size=Vector2(46,43)
-		b.add_theme_font_size_override("font_size",21)
+		# A real circle and two strokes, independent of the installed glyph shapes.
+		b.custom_minimum_size=Vector2(44,44)
+		b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		b.draw.connect(func():
+			var c:Vector2=(b.size*0.5).round()
+			var ink:=Color("aea7bb") if b.disabled else VIOLET
+			b.draw_line(c-Vector2(7,0),c+Vector2(7,0),ink,2.4,true)
+			if b==plus: b.draw_line(c-Vector2(0,7),c+Vector2(0,7),ink,2.4,true))
+	minus.accessibility_name="减少一人"
+	plus.accessibility_name="增加一人"
 	minus.tooltip_text="减少一人"
 	plus.tooltip_text="增加一人"
 	var tip:=hint(parent,"")
@@ -552,6 +578,7 @@ func _count_field(parent:VBoxContainer,max_n:int):
 	go.custom_minimum_size.y=50
 	go.add_theme_font_size_override("font_size",18)
 	style_button(go,"draw")
+	action_arrow(go)
 	var update:=func(_value:String=""):
 		var valid:=count.text.length()<=3 and count.text.is_valid_int() and int(count.text)>0 and int(count.text)<=max_n
 		go.disabled=not valid
@@ -605,6 +632,7 @@ func control_room():
 		hint(ops,"结果已保存。主持人准备好后即可公布。",ACCENT)
 		var reveal_btn:=button(ops,"揭晓本轮号码",reveal)
 		style_button(reveal_btn,"draw")
+		action_arrow(reveal_btn)
 		reveal_btn.custom_minimum_size.y=52
 		reveal_btn.add_theme_font_size_override("font_size",18)
 		hint(ops,"快捷键   空格")

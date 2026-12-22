@@ -82,5 +82,22 @@ func run():
 		stage.sync_frame(10.0)
 		await process_frame
 		check(stage.view.codes.size()==10 and stage.view.codes[1]==first[1],"resize retains page")
+	check(main.screen.content_scale_mode==Window.CONTENT_SCALE_MODE_DISABLED and main.screen.content_scale_factor==1.0,"presentation scale independent of console zoom")
+	check(main.ui_font.font_names==stage.font.font_names and main.bold.font_names==stage.font.font_names,"one device UI family for controls, title and tickets")
+	check(stage.layer.msaa_3d==Viewport.MSAA_4X and stage.toy.material is ShaderMaterial,"supersampled 3D with local resolve")
+	main.waiting()
+	for dims in [Vector2(1280,720),Vector2(1920,1080),Vector2(2560,1440),Vector2(3840,2160)]:
+		stage.size=dims
+		stage.sync_frame(20.0)
+		await process_frame
+		check(stage.layer.size.x>=stage.toy.size.x*1.6 and stage.layer.size.x<=4096,"supersampling "+str(dims))
+		check(stage.toy.size.x>=dims.y*0.72 and stage.toy.size.x<=dims.y*0.74 and is_equal_approx(stage.sc,dims.y/900.0),"screen-space scale "+str(dims))
+	main.view.mode="join"
+	main.view.qr=ImageTexture.create_from_image(Image.create(64,64,false,Image.FORMAT_RGBA8))
+	stage.sync_frame(22.0)
+	check(not stage.toy.visible and stage.texture_filter==CanvasItem.TEXTURE_FILTER_NEAREST and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"QR bypasses 3D filters")
+	main.toggle_black()
+	stage.sync_frame(23.0)
+	check(not stage.toy.visible and not stage.backdrop.visible,"blackout also hides the background")
 	print("STAGE ",count," checks, failures ",failures)
 	quit(1 if failures else 0)

@@ -17,11 +17,18 @@ const PINK := Color("ffa6ca")
 const MINT := Color("9cebd4")
 const SKY := Color("add9ff")
 const LILAC := Color("dac9ff")
-var bold := SystemFont.new()
+const DeviceType=preload("res://ui/device_type.gd")
+var bold:=DeviceType.make(700)
+var low_motion:=false
 
 func set_up_type():
-	bold.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC"])
-	bold.font_weight=750
+	# Let Godot re-rasterize the SVG whenever the display scale changes.
+	for checked in [false,true]:
+		var path:="checked" if checked else "unchecked"
+		var fill:="#6943bd" if checked else "#ffffff"
+		var mark:='<path d="M5 10l3.5 3.5L15 6.5" fill="none" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>' if checked else ""
+		var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="%s" stroke="#6943bd" stroke-width="1.7"/>%s</svg>'%[fill,mark]
+		theme.set_icon(path,"CheckBox",DPITexture.create_from_string(svg))
 	theme.set_stylebox("panel","PopupMenu",inked(PAPER,13,9,0))
 	theme.set_stylebox("hover","PopupMenu",flat(MINT,9))
 	theme.set_constant("v_separation","PopupMenu",11)
@@ -35,7 +42,7 @@ func set_up_type():
 
 func inked(bg:Color,r:int,pad:int,drop:=3,stroke:=2) -> StyleBoxFlat:
 	var sb:=flat(bg,r,INK,pad)
-	sb.corner_detail=10
+	sb.corner_detail=22
 	sb.set_border_width_all(stroke)
 	if drop>0:
 		sb.shadow_color=INK
@@ -113,7 +120,7 @@ func nav_button(parent,caption:String,index:int,current:bool,action:Callable):
 	for state in ["normal","hover","pressed","hover_pressed"]:
 		var bg:=Color("eee8ff") if current else (Color.TRANSPARENT if state=="normal" else Color("f6f3fc"))
 		if state in ["pressed","hover_pressed"]: bg=Color("e3d8ff")
-		b.add_theme_stylebox_override(state,flat(bg,12))
+		b.add_theme_stylebox_override(state,flat(bg,24))
 	return b
 
 func flow(parent,gap:=9,expand:=true) -> HFlowContainer:
@@ -150,6 +157,8 @@ func mount(parent:Node, child, expand := false):
 
 func flat(color:Color, radius:=9, edge:=Color.TRANSPARENT, pad:=0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
+	sb.anti_aliasing=true
+	sb.corner_detail=22
 	sb.bg_color=color
 	sb.set_corner_radius_all(radius)
 	sb.border_color=edge
@@ -204,7 +213,45 @@ func button(parent,text:String,fn:Callable,active:=false,expand:=false) -> Butto
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	style_button(b,"primary" if active else "normal")
 	if fn.is_valid(): b.pressed.connect(fn)
+	b.button_down.connect(_press.bind(b))
 	return mount(parent,b,expand)
+
+func _press(b:Button):
+	if low_motion or b.disabled: return
+	if b.has_meta("feedback"):
+		var previous:Tween=b.get_meta("feedback")
+		if previous.is_valid(): previous.kill()
+	var tween:=b.create_tween()
+	b.set_meta("feedback",tween)
+	b.pivot_offset=b.size*0.5
+	tween.tween_property(b,"scale",Vector2.ONE*0.965,0.045)
+	tween.tween_property(b,"scale",Vector2.ONE,0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# Draw icons as live paths. Their margins are part of layout so the text remains centered.
+func action_icon(b:Button,kind:String,col:Color,side:=18) -> Control:
+	var icon:=glyph(b,kind,col,side)
+	icon.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	icon.offset_left=12
+	icon.offset_right=12+side
+	icon.offset_top=-side/2.0
+	icon.offset_bottom=side/2.0
+	var arrange_icon:=func():
+		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+			b.get_theme_stylebox(state).content_margin_left=12+side+6 if icon.visible else 12
+		icon.modulate.a=0.54 if b.disabled else 1.0
+	arrange_icon.call()
+	icon.visibility_changed.connect(arrange_icon)
+	return icon
+
+func action_arrow(b:Button):
+	b.draw.connect(func():
+		var color:=Color("948da4") if b.disabled else INK
+		var x:=b.size.x*0.5+b.get_theme_font("font").get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,b.get_theme_font_size("font")).x*0.5+8
+		var a:=Vector2(x,roundf(b.size.y/2))
+		b.draw_line(a,a+Vector2(15,0),color,2.2,true)
+		b.draw_polyline(PackedVector2Array([a+Vector2(9,-6),a+Vector2(15,0),a+Vector2(9,6)]),color,2.2,true))
+	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+		b.get_theme_stylebox(state).content_margin_right=34
 
 func style_button(b:Button,variant:String):
 	var colors:Array={
@@ -215,19 +262,20 @@ func style_button(b:Button,variant:String):
 		"draw":[GOLD,Color("ffda57"),Color("ffc54d"),INK,INK],
 		"danger":[Color("fff1f4"),Color("ffdeea"),Color("ffcbda"),DANGER,Color("f4cad7")]
 	}[variant]
+	var radius:=26 if variant=="draw" else 22
 	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
 		var index:=0 if state=="normal" else (1 if state=="hover" else 2)
 		var off:bool=state=="disabled"
 		var edge:Color=colors[4] if state=="normal" or variant=="draw" else (VIOLET if variant=="normal" else colors[4])
-		var sb:=flat(Color("f6f5fa") if off else colors[index],11,Color("ece9f1") if off else edge,12)
+		var sb:=flat(Color("f6f5fa") if off else colors[index],radius,Color("ece9f1") if off else edge,12)
 		if variant=="draw" and not off:
-			sb=inked(colors[index],14,14,0 if index==2 else 3)
+			sb=inked(colors[index],26,14,0 if index==2 else 3)
 		sb.content_margin_top=7
 		sb.content_margin_bottom=7
 		b.add_theme_stylebox_override(state,sb)
 		b.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",Color("948da4") if off else colors[3])
 	b.add_theme_color_override("font_focus_color",colors[3])
-	var focus:=flat(Color.TRANSPARENT,11,Color("b590fb"))
+	var focus:=flat(Color.TRANSPARENT,radius,Color("a284ec"))
 	focus.set_border_width_all(2)
 	b.add_theme_stylebox_override("focus",focus)
 
@@ -249,6 +297,7 @@ func edit(parent,value:String,placeholder:String="",width:=120,expand:=true) -> 
 
 func picker(parent,entries:Array,idx:=0,expand:=true) -> Choice:
 	var b:=Choice.new()
+	b.motion_allowed=func():return not low_motion
 	b.add_theme_font_override("font",bold)
 	b.add_theme_font_size_override("font_size",15)
 	for item in entries:
@@ -274,8 +323,6 @@ func form_row(parent,caption:String,default_value:String="",placeholder:String="
 func check(parent,txt:String) -> CheckBox:
 	var c := CheckBox.new()
 	c.text=txt
-	c.add_theme_color_override("checkbox_checked_color",VIOLET)
-	c.add_theme_color_override("checkbox_unchecked_color",INK)
 	for state in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color"]:
 		c.add_theme_color_override(state,INK)
 	c.add_theme_stylebox_override("normal",flat(Color("f6f4fb"),10,Color.TRANSPARENT,9))

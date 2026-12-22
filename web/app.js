@@ -135,7 +135,7 @@ el("save").onclick=()=>{
     g.beginPath();g.arc(x,y,3,0,Math.PI*2);g.fill();
   }
   const line=(s,y,fs,col=ink)=>{
-    g.fillStyle=col;g.font="800 "+fs+"px sans-serif";g.textAlign="center";
+    g.fillStyle=col;g.font="800 "+fs+"px system-ui,sans-serif";g.textAlign="center";
     g.fillText(s,540,y,870);
   };
   pill(186,41,708,100,50,"#ffe680");

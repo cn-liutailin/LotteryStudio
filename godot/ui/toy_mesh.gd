@@ -75,14 +75,14 @@ func drum(bottom:float,top:float,height:float,edge:float) -> ArrayMesh:
 			var radius:float=(bottom if side<0 else top)-edge+edge*cos(a)
 			path.append(Vector4(radius,side*(height/2-edge)+edge*sin(a),cos(a),sin(a)))
 	path.append(Vector4(0,height/2,0,1))
-	return lathe(key,path,64)
+	return lathe(key,path,96)
 
 func block(dim:Vector3,r:float,edge:float) -> ArrayMesh:
 	var key:="body"+str([dim,r,edge])
 	if cache.has(key):
 		return cache[key]
 	var half:=dim*0.5
-	var count:=40
+	var count:=64
 	var ring:=0
 	for side in [-1,1]:
 		for j in 5:
@@ -90,8 +90,8 @@ func block(dim:Vector3,r:float,edge:float) -> ArrayMesh:
 			var z:float=side*(half.z-edge)+sin(b)*edge
 			for k in 4:
 				var corner:=Vector3((half.x-r)*(1 if k in [0,3] else -1),(half.y-r)*(1 if k<2 else -1),z)
-				for i in 10:
-					var a:float=PI*0.5*(k+i/9.0)
+				for i in 16:
+					var a:float=PI*0.5*(k+i/15.0)
 					var ray:=Vector3(cos(a),sin(a),0)
 					_point(corner+ray*(r-edge+edge*cos(b)),ray*cos(b)+Vector3.BACK*sin(b))
 			if ring>0:

@@ -8,6 +8,9 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 window/size/viewport_width=1320
 window/size/viewport_height=810
 window/subwindows/embed_subwindows=false
+window/dpi/allow_hidpi=true
+[gui]
+fonts/dynamic_fonts/use_oversampling=true
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
