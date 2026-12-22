@@ -3,6 +3,7 @@ extends AudioStreamPlayer
 var cues := {}
 func _ready():
 	volume_db = -10
+	cues.turn = chord([262,392,523,659,784],0.115)
 	cues.start = chord([220,330,440],0.16)
 	cues.win = chord([523.25,659.25,784,1046.5,1318.51],0.19)
 	cues.ok = chord([784,1046.5],0.10)

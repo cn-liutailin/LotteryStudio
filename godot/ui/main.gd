@@ -45,6 +45,7 @@ func _ready():
 	theme=Theme.new()
 	theme.default_font=ui_font
 	theme.default_font_size=16
+	set_up_type()
 	if not claim_lock():
 		label(self,"已有工作台在使用数据目录，或当前目录无法写入。请关闭其他实例后重试。",22,DANGER)
 		return
@@ -63,15 +64,18 @@ func _ready():
 	var base := line(self,0)
 	base.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var rail := PanelContainer.new()
-	rail.add_theme_stylebox_override("panel",flat(NAVY,0,Color.TRANSPARENT,17))
-	rail.custom_minimum_size.x=203
+	var rail_style:=flat(PAPER,0,INK,15)
+	rail_style.set_border_width_all(0)
+	rail_style.border_width_right=3
+	rail.add_theme_stylebox_override("panel",rail_style)
+	rail.custom_minimum_size.x=204
 	mount(base,rail)
-	nav=stack(rail,9,true)
+	nav=stack(rail,10,true)
 	var margin := MarginContainer.new()
 	for n in ["left","right","top","bottom"]:
 		margin.add_theme_constant_override("margin_"+n,22)
 	mount(base,margin,true)
-	content=stack(margin,14,true)
+	content=stack(margin,12,true)
 	var previous:String=settings.get_value("studio","last",Codec.DEMO)
 	if previous!=Codec.DEMO and id_names.has(previous):
 		open_session(previous,"live")
@@ -155,6 +159,15 @@ func confirm(title:String,msg:String,fn:Callable):
 	dialog=d
 	d.title=title
 	d.dialog_text=msg
+	d.add_theme_stylebox_override("panel",inked(PAPER,14,17,0))
+	d.get_label().add_theme_color_override("font_color",INK)
+	for action in [d.get_ok_button(),d.get_cancel_button()]:
+		action.custom_minimum_size=Vector2(116,40)
+		for state in ["normal","pressed","hover"]:
+			var bg:Color=GOLD if action==d.get_ok_button() else Color.WHITE
+			action.add_theme_stylebox_override(state,inked(bg if state=="normal" else MINT,16,7,2))
+			action.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",INK)
+		action.add_theme_color_override("font_focus_color",INK)
 	d.ok_button_text="确认"
 	d.cancel_button_text="取消"
 	d.theme=theme
@@ -247,7 +260,7 @@ func open_session(id:String,kind:String,new_config:Dictionary={},fresh:=false):
 
 func waiting():
 	view.clear()
-	view.merge({"palette":palette,"still":low_motion,"black":false,"mode":"ready","practice":mode!="live","title":active.config.get("name","LotteryStudio"),"hint":"幸运开场  ·  敬请期待","footer":"L U C K Y    D R A W"})
+	view.merge({"palette":palette,"still":low_motion,"black":false,"mode":"ready","practice":mode!="live","title":active.config.get("name","LotteryStudio"),"hint":"扭蛋就绪  ·  敬请期待","footer":"L U C K Y    D R A W"})
 	if active.blocked:
 		view.black=true
 	elif active.unpublished():
@@ -263,28 +276,30 @@ func show_section(index:int):
 	section=index
 	clear(nav)
 	clear(content)
-	label(nav,"✦   LotteryStudio",21,Color("ffe1a3"))
-	label(nav,"  S T A G E    /    01",13,Color("9cb8c5")).custom_minimum_size.y=42
+	var brand:=line(nav,5)
+	capsule_logo(brand)
+	label(brand,"LotteryStudio",18,INK).add_theme_font_override("font",bold)
+	label(nav,"   C A M P U S    /    0 1",12,MUTED).custom_minimum_size.y=27
 	for i in MENU.size():
-		var b:=button(nav,"  %02d     %s"%[i+1,MENU[i]],show_section.bind(i))
-		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		for state in ["normal","pressed","hover"]:
-			b.add_theme_stylebox_override(state,flat(Color("255054") if section==i else (NAVY if state=="normal" else Color("22374c")),8,Color.TRANSPARENT,11))
-			b.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",Color("a1ebd3") if section==i else Color("e1e8f0"))
+		nav_button(nav,MENU[i],i,section==i,show_section.bind(i))
 	spacer(nav)
-	label(nav,"  "+mode_label(),17,Color("ffd390") if mode!="live" else Color("89dfb1"))
-	label(nav,"  本地运行   /   v"+ProjectSettings.get_setting("application/config/version"),13,Color("9cb4ca"))
+	chip(nav,mode_label(),GOLD if mode!="live" else MINT,15)
+	label(nav,"  本地运行   /   v"+ProjectSettings.get_setting("application/config/version"),13,MUTED)
 	var h:=line(content)
 	label(h,MENU[section],26)
 	var tag:=label(h,str(active.config.get("name","未载入")),16,MUTED,true)
 	tag.clip_text=true
-	label(h,"已锁定" if active.locked() else "待导入",15,ACCENT)
-	button(h,"打开大屏",present)
+	chip(h,"已锁定" if active.locked() else "待导入",MINT if active.locked() else PINK)
+	button(h,"打开大屏",present,true)
 	button(h,"恢复画面" if view.black else "大屏黑屏",toggle_black)
 	scroll=mount(content,ScrollContainer.new(),true)
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	body=stack(scroll,14,true)
+	var inset:=MarginContainer.new()
+	for edge in ["top","left","right","bottom"]:
+		inset.add_theme_constant_override("margin_"+edge,6 if edge=="bottom" else 2)
+	mount(scroll,inset,true)
+	body=stack(inset,16,true)
 	note=label(content,"记录已保存至本机   /   "+event_id+"    ·    "+mode_label(),14,MUTED)
 	note.clip_text=true
 	note.custom_minimum_size.y=25
@@ -339,23 +354,28 @@ func control_room():
 	for win in active.winners.values():
 		if win.state=="redeemed":
 			redeemed+=1
-	for a in [["入池人数",active.pool.size()],["剩余候选",active.eligible_count()],["已抽轮次",active.rounds.size()],["已兑奖",redeemed]]:
-		var metric:=line(card(top,true,Color.WHITE,15))
-		label(metric,a[0],15,MUTED,true)
+	for a in [["入池人数",active.pool.size(),SKY],["剩余候选",active.eligible_count(),MINT],["已抽轮次",active.rounds.size(),PINK],["已兑奖",redeemed,GOLD]]:
+		var metric:=line(card(top,true,a[2].lightened(0.42),12))
+		label(metric,a[0],15,INK,true).add_theme_font_override("font",bold)
 		label(metric,str(a[1]),25)
 	var row:=line(body,15)
-	var left:=stack(row,10,true)
+	var left:=stack(row,13,true)
+	var bezel:=card(left,true,PAPER,5)
+	bezel.get_parent().add_theme_stylebox_override("panel",inked(PAPER,11,5,3))
 	var frame:=AspectRatioContainer.new()
 	frame.ratio=16.0/9
 	frame.stretch_mode=AspectRatioContainer.STRETCH_WIDTH_CONTROLS_HEIGHT
 	frame.custom_minimum_size.y=280
 	frame.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
-	mount(left,frame,true)
+	mount(bezel,frame,true)
 	var preview:=Stage.new()
 	preview.view=view
 	frame.add_child(preview)
 	frame.resized.connect(func():frame.custom_minimum_size.y=maxf(238,frame.size.x*9.0/16))
-	var cues:=line(left,8)
+	var cues:=HFlowContainer.new()
+	cues.add_theme_constant_override("h_separation",7)
+	cues.add_theme_constant_override("v_separation",7)
+	mount(left,cues,true)
 	button(cues,"待机",func():waiting();show_section(0))
 	button(cues,"报名码",show_join)
 	button(cues,"介绍奖项",func():
@@ -372,9 +392,11 @@ func control_room():
 		hint(left,"本场仅使用虚拟数据，切换到「活动配置」可创建正式活动。")
 	else:
 		hint(left,"F5 重播  ·  F6 跳过  ·  F9 黑屏    /    开奖与兑奖均保存在本机")
-	var ops:=card(row,false)
+	var ops:=card(row,false,PAPER,17)
 	ops.get_parent().custom_minimum_size.x=291
-	label(ops,"本轮设置",20)
+	var op_title:=line(ops)
+	label(op_title,"本轮设置",21,INK,true)
+	chip(op_title,"待揭晓" if active.unpublished() else "第 %02d 轮"%(active.rounds.size()+1),PINK if active.unpublished() else LILAC,13)
 	var names:=[]
 	for p in active.config.prizes:
 		names.append(p.name)
@@ -399,7 +421,7 @@ func control_room():
 		if max_n<=0:
 			hint(ops,"名额或候选不足，检查其他奖项。")
 		else:
-			hint(ops,"保存后进入蓄光画面，手动揭晓。每页展示至多 10 人。")
+			hint(ops,"保存后扭蛋开始滚动，点击揭晓后出球。每页最多展示 10 人。")
 		if active.rounds.size():
 			button(ops,"查看最近一轮",func():display_round(active.rounds.size()-1,0,true))
 	if mode=="demo":
@@ -449,7 +471,14 @@ func display_round(index:int,at:int,skip:=false):
 	view.hint="恭喜中奖观众  ·  请凭截图及本人校园卡兑奖"
 	view.footer="%s     /     %d  ·  %d"%[active.config.name,page+1,ceili(r.keys_drawn.size()/10.0)]
 	if not skip:
-		play("win")
+		if low_motion:
+			play("win")
+		else:
+			var start_time:float=view.t
+			play("turn")
+			get_tree().create_timer(1.04).timeout.connect(func():
+				if view.mode=="result" and view.t==start_time and not view.skip:
+					play("win"))
 	show_section(0)
 
 func show_join():
@@ -522,7 +551,7 @@ func event_form(fresh:bool,panel=null):
 	var ymax:=edit(years,str(int(cfg.max_year)))
 	hint(panel,"时间统一使用北京时间。每行填写一个奖项，格式为「名称 | 总名额 | 每轮人数」，省略每轮人数时默认为 10。")
 	var box:=TextEdit.new()
-	box.add_theme_stylebox_override("normal",flat(Color("263b52"),8,BORDER,9))
+	box.add_theme_stylebox_override("normal",flat(INK,8,BORDER,9))
 	box.custom_minimum_size.y=112
 	for p in cfg.prizes:
 		box.text+="%s | %d | %d\n"%[p.name,p.total,p.batch]
@@ -645,7 +674,7 @@ func inspect_file(path:String):
 		if r.rejected.size():
 			var issues:=TextEdit.new()
 			issues.editable=false
-			issues.add_theme_stylebox_override("read_only",flat(Color("23364b"),8,BORDER,9))
+			issues.add_theme_stylebox_override("read_only",flat(INK,8,BORDER,9))
 			issues.custom_minimum_size.y=105
 			var lines:=PackedStringArray()
 			for issue in r.rejected:
@@ -781,7 +810,7 @@ func devices():
 	hint(box,"请使用系统扩展桌面。异屏全屏显示，同屏以独立窗口预览。二维码请选择报名入口 PNG，切换活动后重新载入。")
 	var options:=line(box)
 	label(options,"舞台配色",15,MUTED)
-	var colors:=picker(options,["星河蓝","朱砂红","松石绿"],palette)
+	var colors:=picker(options,["草莓粉","晴空蓝","薄荷绿"],palette)
 	colors.item_selected.connect(func(i):palette=i;view.palette=i;save_settings())
 	var reduced:=check(options," 精简动效")
 	reduced.button_pressed=low_motion

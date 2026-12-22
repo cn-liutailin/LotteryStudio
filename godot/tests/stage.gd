@@ -1,0 +1,86 @@
+extends SceneTree
+## Integration checks. Only run in an isolated, empty Windows profile (see docs).
+var count:=0
+var failures:=0
+func check(ok:bool,what:String):
+	count+=1
+	if not ok:
+		failures+=1
+		printerr("FAIL ",what)
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	var base:=OS.get_environment("LOTTERY_TEST").replace("\\","/").to_lower()
+	if base.is_empty() or not OS.get_user_data_dir().replace("\\","/").to_lower().begins_with(base+"/") or FileAccess.file_exists("user://settings.cfg"):
+		printerr("Use an empty isolated APPDATA directory and set LOTTERY_TEST to that same path.")
+		quit(1)
+		return
+	var main=load("res://ui/main.tscn").instantiate()
+	root.add_child(main)
+	main.muted=true
+	var stage=load("res://ui/stage.gd").new()
+	root.add_child(stage)
+	stage.view=main.view
+	stage.set_process(false)
+	stage.size=Vector2(1280,720)
+	stage.sync_frame(0)
+	var rig=stage.machine
+	check(rig is Node3D and rig.get_node("StageLens") is Camera3D,"3D rig and camera")
+	check(rig.balls.size()==16 and rig.lamps.size()==5,"capsules and lights")
+	check(stage.view.mode=="ready" and not rig.prize.visible,"idle")
+	check(main.active.draw(0,21),"draw 21")
+	main.charge()
+	var order=main.active.rounds[0].keys_drawn.duplicate()
+	var before=rig.pos.duplicate()
+	for tick in 90:
+		stage.sync_frame(tick/60.0)
+	check(rig.pos!=before and rig.spinning,"active mixing")
+	check(rig.pos.all(func(p):return p.length()<1.11 and p.y>=-0.67),"inside chamber")
+	check(stage.view.mode=="charge" and not stage.view.has("codes") and main.active.unpublished(),"no early result")
+	main.reveal()
+	var start:float=stage.view.t
+	var rev:int=main.active.storage.revision
+	stage.sync_frame(start+0.7)
+	check(rig.prize.visible and not rig.stamp.visible,"release")
+	stage.sync_frame(start+1.3)
+	check(rig.stamp.visible and rig.upper.position.y>0.02,"open and stamp")
+	stage.sync_frame(start+3.6)
+	check(not rig.prize.visible and not rig.stamp.visible and not rig.spinning,"settled")
+	check(stage.view.codes.size()==10 and stage.view.offset==0,"first page")
+	for code in stage.view.codes:
+		check(str(code).length()<=16 and not str(code).begins_with("LS1:"),"public number only")
+	var first=stage.view.codes.duplicate()
+	main.display_round(0,1,true)
+	check(stage.view.codes.size()==10 and stage.view.offset==10 and not first.has(stage.view.codes[0]),"second page")
+	main.display_round(0,2,true)
+	check(stage.view.codes.size()==1 and stage.view.offset==20,"last page")
+	main.display_round(0,0)
+	check(stage.view.codes==first and main.active.storage.revision==rev and order==main.active.rounds[0].keys_drawn,"replay preserves lottery")
+	stage.view.skip=true
+	stage.sync_frame(stage.view.t+0.3)
+	check(not rig.prize.visible and stage.age>3,"skip")
+	main.toggle_black()
+	stage.sync_frame(6.0)
+	check(stage.view.black and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"blackout stops 3D")
+	main.toggle_black()
+	main.low_motion=true
+	main.waiting()
+	main.display_round(0,0)
+	stage.sync_frame(stage.view.t+0.2)
+	check(stage.view.still and stage.view.skip and not rig.prize.visible,"reduced motion")
+	for i in 3:
+		stage.view.palette=i
+		stage.sync_frame(8.0)
+		check(rig.last_skin==i,"palette")
+	check(main.active.change_status(order[0],"invalid","test"),"disqualify")
+	main.display_round(0,0,true)
+	check(stage.view.codes[0]=="已取消","voided ticket")
+	for dims in [Vector2(1024,768),Vector2(1366,768),Vector2(1890,810)]:
+		stage.size=dims
+		stage.sync_frame(10.0)
+		await process_frame
+		check(stage.view.codes.size()==10 and stage.view.codes[1]==first[1],"resize retains page")
+	print("STAGE ",count," checks, failures ",failures)
+	quit(1 if failures else 0)

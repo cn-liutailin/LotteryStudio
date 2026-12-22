@@ -121,21 +121,41 @@ el("copy").onclick=()=>copy(false);
 el("save").onclick=()=>{
   const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1680;
   const g=canvas.getContext("2d");
-  const grad=g.createLinearGradient(0,0,1080,1680);
-  grad.addColorStop(0,"#0a152d");grad.addColorStop(1,"#19494f");g.fillStyle=grad;g.fillRect(0,0,1080,1680);
-  const line=(s,y,fs,col="#152540")=>{
-    g.fillStyle=col;g.font="600 "+fs+"px sans-serif";g.textAlign="center";
+  const ink="#392560";
+  const pill=(x,y,w,h,r,color)=>{
+    g.beginPath();
+    r=Math.min(r,w/2,h/2);
+    g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+    g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
+    g.fillStyle=color;g.fill();g.lineWidth=8;g.strokeStyle=ink;g.stroke();
+  };
+  g.fillStyle="#f5efff";g.fillRect(0,0,1080,1680);
+  g.fillStyle="#e5d9f8";
+  for(let y=8;y<1680;y+=44) for(let x=8;x<1080;x+=44){
+    g.beginPath();g.arc(x,y,3,0,Math.PI*2);g.fill();
+  }
+  const line=(s,y,fs,col=ink)=>{
+    g.fillStyle=col;g.font="800 "+fs+"px sans-serif";g.textAlign="center";
     g.fillText(s,540,y,870);
   };
-  line("✦    LotteryStudio   /   "+(demo()?"DEMO":"LUCKY TICKET"),118,46,"#ffdd9f");
-  g.fillStyle="#fff7e7";g.fillRect(64,178,952,1280);
-  line(el("title").textContent,309,62);line(el("number").textContent,466,133);
-  line("备用识别码   "+ticket.suffix,553,40,"#8d592e");
+  pill(186,41,708,100,50,"#ffe680");
+  line("✦    LotteryStudio   /   "+(demo()?"DEMO":"LUCKY TICKET"),107,44);
+  pill(64,196,952,1274,62,ink);
+  pill(64,180,952,1274,62,"#fff9ef");
+  line(el("title").textContent,305,59);
+  line(el("number").textContent,465,128);
+  pill(284,506,512,80,40,"#9cebd4");
+  line("备用识别码   "+ticket.suffix,560,38);
   const qr=el("qr");
-  if(!qr.hidden) g.drawImage(qr,540-qr.width/2,925-qr.height/2);
-  line(el("person").textContent,1354,46);
-  line("兑奖请出示此凭证和本人校园卡",1557,44,"#fff7e7");
-  line("仅生成凭证不等于报名成功",1622,33,"#afdcce");
+  if(!qr.hidden){
+    const side=Math.min(642,qr.width);
+    pill(540-side/2-12,942-side/2-12,side+24,side+24,22,"#fff");
+    g.imageSmoothingEnabled=false;
+    g.drawImage(qr,540-side/2,942-side/2,side,side);
+  }
+  line(el("person").textContent,1370,46);
+  line("兑奖请出示此凭证和本人校园卡",1557,44);
+  line("仅生成凭证不等于报名成功",1622,33,"#685681");
   const url=canvas.toDataURL("image/png");
   el("imagePreview").src=url;el("imagePreview").hidden=false;
   el("copyState").textContent="如未弹出下载，请长按下图保存。";
