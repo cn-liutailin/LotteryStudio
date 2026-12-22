@@ -11,7 +11,7 @@
 <script defer src="credential.js"></script>
 <script defer src="app.js"></script>
 </head>
-<body>
+<body class="signup">
 <main>
 <header><b><i>✦</i> LotteryStudio</b><span id="edition">CAMPUS GALA</span></header>
 <section id="start">
@@ -31,7 +31,7 @@
 <h1>领取幸运号码</h1><p id="sub">请按本人校园卡填写信息</p></div>
 <form id="form" class="paper">
 <label for="event">选择活动</label>
-<select id="event" required disabled><option value="">正在加载…</option></select>
+<div class="event-picker"><select id="event" required disabled aria-describedby="state"><option value="">正在加载…</option></select></div>
 <div id="state" role="status"></div>
 <div class="roles">
 <label><input name="role" type="radio" value="student" checked>学生</label>

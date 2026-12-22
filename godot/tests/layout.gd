@@ -1,0 +1,185 @@
+extends SceneTree
+## Interactive layout tests. Run with a real renderer and an empty temporary Windows profile.
+var count:=0
+var failures:=0
+var main
+var surface:=SubViewport.new()
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok:bool,what:String):
+	count+=1
+	if not ok:
+		failures+=1
+		printerr("FAIL ",root.size," ",what)
+
+func settle():
+	for i in 7: await process_frame
+
+func key(code:Key):
+	for down in [true,false]:
+		var k:=InputEventKey.new()
+		k.keycode=code
+		k.pressed=down
+		surface.push_input(k,true)
+
+func click(at:Vector2,expected:Control=null):
+	var motion:=InputEventMouseMotion.new()
+	motion.position=at
+	motion.global_position=at
+	surface.push_input(motion,true)
+	var hovered:=surface.gui_get_hovered_control()
+	check(hovered!=null and (hovered==expected if expected else not hovered is Button),"pointer hit target at "+str(at)+" got "+str(hovered))
+	for down in [true,false]:
+		var event:=InputEventMouseButton.new()
+		event.button_index=MOUSE_BUTTON_LEFT
+		event.pressed=down
+		event.position=at
+		event.global_position=at
+		event.button_mask=MOUSE_BUTTON_MASK_LEFT if down else 0
+		surface.push_input(event,true)
+		if down and expected:
+			check(surface.gui_get_focus_owner()==expected,"press routes focus to "+expected.name)
+
+func in_bounds(c:Control) -> bool:
+	var r:=c.get_global_rect()
+	return r.position.x>=-1 and r.end.x<=main.size.x+1
+
+func fit(name:String):
+	var ok:bool=in_bounds(main.scroll) and in_bounds(main.black_button) and not main.scroll.get_h_scroll_bar().visible
+	for el in main.body.find_children("*","Control",true,false):
+		if (el is BaseButton or el is LineEdit or el is TextEdit) and el.is_visible_in_tree() and not in_bounds(el):
+			printerr("crop ",el.get_class()," ",el.get_global_rect())
+			ok=false
+	check(ok,name+" fits")
+
+func menu_fits(c):
+	var r:Rect2=c.sheet.get_global_rect()
+	return r.position.x>=9 and r.position.y>=9 and r.end.x<main.size.x and r.end.y<main.size.y and not c.scroller.get_h_scroll_bar().visible
+
+func run():
+	var base:=OS.get_environment("LOTTERY_TEST").replace("\\","/").to_lower()
+	if base.is_empty() or not OS.get_user_data_dir().replace("\\","/").to_lower().begins_with(base+"/") or FileAccess.file_exists("user://settings.cfg") or DisplayServer.get_name()=="headless":
+		printerr("Use a graphical renderer with fresh APPDATA and LOTTERY_TEST pointing to the same directory.")
+		quit(1)
+		return
+	main=load("res://ui/main.tscn").instantiate()
+	# Route test input independently of Windows foreground focus and the actual pointer.
+	surface.size=root.size
+	surface.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	root.add_child(surface)
+	root.size_changed.connect(func(): surface.size=Vector2i(root.get_visible_rect().size))
+	surface.add_child(main)
+	surface.notify_mouse_entered()
+	main.muted=true
+	await settle()
+	var incoming:=Vector2i(1320,810)
+	root.size=incoming
+	await settle()
+	var pick=main.body.find_child("PrizeChoice",true,false)
+	var field=main.body.find_child("Count",true,false)
+	var draw=main.body.find_child("Draw",true,false)
+	var rev=main.active.storage.revision
+	for value in ["0","1000","31","-2","3.5","8"]:
+		field.text=value
+		field.text_changed.emit(value)
+		check(draw.disabled==(value!="8"),"count validates "+value)
+	click(pick.get_global_rect().get_center(),pick)
+	await settle()
+	check(pick.overlay!=null and menu_fits(pick),"mouse opens prize menu")
+	click(draw.get_global_rect().get_center())
+	await settle()
+	check(pick.overlay==null and not main.has_pending_action and main.active.storage.revision==rev,"outside click consumed")
+	pick.grab_focus()
+	key(KEY_DOWN)
+	await settle()
+	key(KEY_END)
+	key(KEY_ESCAPE)
+	check(pick.selected==0 and pick.overlay==null and pick.has_focus(),"keyboard cancellation")
+	for dims in [Vector2i(440,490),Vector2i(585,670),Vector2i(700,850),Vector2i(820,590),Vector2i(1024,600),Vector2i(1366,768),Vector2i(1920,1080),incoming]:
+		root.size=dims
+		await settle()
+		fit("control")
+		check(field.text=="8" and field.is_visible_in_tree() and main.mode_badge.visible and main.rail.visible!=main.section_picker.visible,"resize retains edits and indicators")
+		pick.open_list()
+		await settle()
+		check(menu_fits(pick),"prize menu")
+		key(KEY_ESCAPE)
+	pick.open_list()
+	await settle()
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	await settle()
+	check(main.prize==1 and main.body.find_child("PrizeChoice",true,false).selected==1 and main.active.storage.revision==rev,"Enter commits once without drawing")
+	main.show_section(1)
+	main.event_form(true)
+	var title=main.body.find_children("*","LineEdit",true,false)[0]
+	title.text="迎新晚会 - 未保存"
+	root.size=Vector2i(440,490)
+	await settle()
+	check(title.text=="迎新晚会 - 未保存" and title.is_visible_in_tree(),"resize preserves new event title")
+	fit("event form")
+	main.section_picker.open_list()
+	await settle()
+	check(menu_fits(main.section_picker),"compact navigation")
+	key(KEY_END)
+	key(KEY_ENTER)
+	await settle()
+	check(main.section==5,"keyboard navigation")
+	var choices=[]
+	for b in main.body.find_children("*","Button",true,false):
+		if b.has_method("open_list"): choices.append(b)
+	var palette=choices.back()
+	palette.open_list()
+	await settle()
+	check(menu_fits(palette) and palette.sheet.get_global_rect().end.y<=palette.global_position.y,"opens upward near bottom")
+	click(palette.rows.get_child(1).get_global_rect().get_center(),palette.rows.get_child(1))
+	await settle()
+	check(main.view.palette==1 and palette.overlay==null,"click commits selected theme")
+	main.show_section(1)
+	var long_items:=[]
+	for n in 36:
+		long_items.append("活动 %02d / "%n+"迎新晚会 · 现场演示".repeat(10))
+	var list=main.picker(main.body,long_items,32)
+	await settle()
+	main.scroll.ensure_control_visible(list)
+	list.open_list()
+	await settle()
+	check(menu_fits(list) and list.scroller.scroll_vertical>0,"long options open at current selection")
+	key(KEY_HOME)
+	await settle()
+	check(list.cursor==0 and list.scroller.scroll_vertical==0,"Home")
+	key(KEY_END)
+	await settle()
+	check(list.cursor==35 and list.scroller.scroll_vertical>0,"End")
+	root.size=incoming
+	await settle()
+	check(menu_fits(list),"open list follows resize")
+	key(KEY_ENTER)
+	check(list.selected==35 and list.overlay==null,"long selection")
+	list.open_list()
+	main.show_section(0)
+	await settle()
+	check(main.active.storage.revision==rev and main.active.draw(0,21),"selection teardown + synthetic draw")
+	main.charge()
+	main.show_section(0)
+	await settle()
+	check(main.body.find_child("PrizeChoice",true,false).disabled,"pending results lock prize")
+	main.reveal()
+	var winner=main.active.rounds[0].keys_drawn[0]
+	for dims in [Vector2i(440,490),Vector2i(650,670),Vector2i(1024,600),Vector2i(1280,720),Vector2i(1920,1080)]:
+		root.size=dims
+		for i in [0,1,2,3,4,5]:
+			main.show_section(i)
+			if i==4:
+				main.redeem_card(main.body.get_child(1),winner)
+			await settle()
+			fit(main.MENU[i])
+			if i==2:
+				main.inspect_file(ProjectSettings.globalize_path("res://../tests/rehearsal.csv"))
+				await settle()
+				check(main.body.find_children("*","Button",true,false).any(func(b):return b.has_method("open_list")),"CSV columns available")
+				fit("CSV")
+	print("LAYOUT ",count," checks, failures ",failures)
+	quit(1 if failures else 0)

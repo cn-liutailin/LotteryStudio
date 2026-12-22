@@ -1,7 +1,13 @@
 extends Control
-const INK := Color("392560")
-const MUTED := Color("695982")
-const ACCENT := Color("146356")
+const Choice=preload("res://ui/choice.gd")
+const Glyph=preload("res://ui/glyph.gd")
+const INK := Color("33254b")
+const VIOLET := Color("6943bd")
+const SOFT := Color("f4f0fd")
+const EDGE := Color("ded9e9")
+const HAIR := Color("eae6f2")
+const MUTED := Color("6f6682")
+const ACCENT := Color("0e7057")
 const DANGER := Color("ab2354")
 const PAPER := Color("fff9ef")
 const NAVY := Color("392560")
@@ -19,6 +25,8 @@ func set_up_type():
 	theme.set_stylebox("panel","PopupMenu",inked(PAPER,13,9,0))
 	theme.set_stylebox("hover","PopupMenu",flat(MINT,9))
 	theme.set_constant("v_separation","PopupMenu",11)
+	theme.set_stylebox("panel","TooltipPanel",flat(INK,9,INK,9))
+	theme.set_color("font_color","TooltipLabel",Color.WHITE)
 	for key in ["font_color","font_hover_color","font_accelerator_color"]:
 		theme.set_color(key,"PopupMenu",INK)
 	theme.set_stylebox("grabber","VScrollBar",flat(LILAC,6,INK))
@@ -69,22 +77,70 @@ func chip(parent,txt:String,bg:Color,fs:=14) -> Label:
 	tag.add_theme_stylebox_override("normal",sb)
 	return tag
 
+func glyph(parent,kind:String,col:=INK,dim:=20) -> Control:
+	var art:=Glyph.new()
+	art.kind=kind
+	art.tint=col
+	art.custom_minimum_size=Vector2(dim,dim)
+	art.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	return mount(parent,art)
+
+func badge(parent,txt:String,fill:Color,fg:Color,fs:=13) -> Label:
+	var l:=label(parent,txt,fs,fg)
+	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	l.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	l.add_theme_font_override("font",bold)
+	var sb:=flat(fill,14,Color.TRANSPARENT,10)
+	sb.content_margin_top=5
+	sb.content_margin_bottom=5
+	l.add_theme_stylebox_override("normal",sb)
+	return l
+
 func nav_button(parent,caption:String,index:int,current:bool,action:Callable):
 	var b:=button(parent,"",action)
-	b.custom_minimum_size.y=51
-	var content:=line(b,11)
-	content.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	content.offset_left=10
-	content.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var tag:=chip(content,"%02d"%(index+1),[SKY,MINT,PINK,GOLD,LILAC,SKY][index],13)
-	tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var title:=label(content,caption,16,INK)
-	title.add_theme_font_override("font",bold)
+	b.tooltip_text=caption
+	b.accessibility_name=caption
+	b.custom_minimum_size.y=48
+	var row:=line(b,13)
+	row.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	row.offset_left=14
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var fg:=VIOLET if current else Color("605475")
+	glyph(row,["stage","calendar","users","cup","scan","display"][index],fg,22)
+	var title:=label(row,caption,16,fg)
+	if current: title.add_theme_font_override("font",bold)
 	title.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	for state in ["normal","hover","pressed"]:
-		var bg:Color=MINT if current else (PAPER if state=="normal" else Color("f2eafe"))
-		b.add_theme_stylebox_override(state,inked(bg,18,0,3 if current else 0) if current or state!="normal" else flat(bg,18))
+	for state in ["normal","hover","pressed","hover_pressed"]:
+		var bg:=Color("eee8ff") if current else (Color.TRANSPARENT if state=="normal" else Color("f6f3fc"))
+		if state in ["pressed","hover_pressed"]: bg=Color("e3d8ff")
+		b.add_theme_stylebox_override(state,flat(bg,12))
 	return b
+
+func flow(parent,gap:=9,expand:=true) -> HFlowContainer:
+	var node:=HFlowContainer.new()
+	node.add_theme_constant_override("h_separation",gap)
+	node.add_theme_constant_override("v_separation",gap)
+	return mount(parent,node,expand)
+
+func rule(parent):
+	var r:=ColorRect.new()
+	r.color=HAIR
+	r.custom_minimum_size.y=1
+	r.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return mount(parent,r,true)
+
+func wrap_label(parent,txt:String,fs:=16,col:=INK) -> Label:
+	var l:=label(parent,txt,fs,col,true)
+	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+func muted_box(e:TextEdit):
+	for state in ["normal","read_only","focus"]:
+		e.add_theme_stylebox_override(state,flat(Color("faf9fd"),11,VIOLET if state=="focus" else EDGE,10))
+	for key in ["font_color","font_readonly_color","caret_color"]:
+		e.add_theme_color_override(key,INK)
+	e.add_theme_color_override("selection_color",Color("ddd1fe"))
+	e.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
 
 func mount(parent:Node, child, expand := false):
 	if expand:
@@ -116,7 +172,11 @@ func line(parent,gap:=12,expand:=false) -> HBoxContainer:
 
 func card(parent, expand:=true, color:=Color.WHITE, pad:=19) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel",inked(color,20,pad,3))
+	var style:=flat(color,18,EDGE,pad)
+	style.shadow_color=Color(0.19,0.11,0.32,0.045)
+	style.shadow_size=3
+	style.shadow_offset=Vector2(0,2)
+	panel.add_theme_stylebox_override("panel",style)
 	mount(parent,panel,expand)
 	return stack(panel,12,true)
 
@@ -138,60 +198,62 @@ func hint(parent,text:String,col:=MUTED) -> Label:
 func button(parent,text:String,fn:Callable,active:=false,expand:=false) -> Button:
 	var b := Button.new()
 	b.text=text
-	b.custom_minimum_size = Vector2(0,42)
+	b.custom_minimum_size = Vector2(0,40)
 	b.add_theme_font_override("font",bold)
+	b.add_theme_font_size_override("font_size",15)
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	var bg:Color=GOLD if active else PAPER
-	for st in ["normal","hover","pressed","disabled"]:
-		var col:Color={"normal":bg,"hover":PINK if active else MINT,"pressed":SKY,"disabled":Color("eee9f4")}[st]
-		var sb:=inked(col,19,10,0 if st in ["disabled","pressed"] else 3)
+	style_button(b,"primary" if active else "normal")
+	if fn.is_valid(): b.pressed.connect(fn)
+	return mount(parent,b,expand)
+
+func style_button(b:Button,variant:String):
+	var colors:Array={
+		"normal":[Color.WHITE,SOFT,LILAC,INK,EDGE],
+		"primary":[VIOLET,Color("5531a9"),Color("46288c"),Color.WHITE,VIOLET],
+		"subtle":[Color("f4f1fb"),Color("eae2ff"),LILAC,VIOLET,Color.TRANSPARENT],
+		"quiet":[Color.TRANSPARENT,SOFT,LILAC,MUTED,Color.TRANSPARENT],
+		"draw":[GOLD,Color("ffda57"),Color("ffc54d"),INK,INK],
+		"danger":[Color("fff1f4"),Color("ffdeea"),Color("ffcbda"),DANGER,Color("f4cad7")]
+	}[variant]
+	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+		var index:=0 if state=="normal" else (1 if state=="hover" else 2)
+		var off:bool=state=="disabled"
+		var edge:Color=colors[4] if state=="normal" or variant=="draw" else (VIOLET if variant=="normal" else colors[4])
+		var sb:=flat(Color("f6f5fa") if off else colors[index],11,Color("ece9f1") if off else edge,12)
+		if variant=="draw" and not off:
+			sb=inked(colors[index],14,14,0 if index==2 else 3)
 		sb.content_margin_top=7
 		sb.content_margin_bottom=7
-		if st=="disabled":
-			sb.border_color=Color("c9bdd8")
-		if st=="pressed":
-			sb.content_margin_top+=2
-			sb.content_margin_bottom-=2
-		b.add_theme_stylebox_override(st,sb)
-		b.add_theme_color_override("font_"+("" if st=="normal" else st+"_")+"color",Color("8d809d") if st=="disabled" else INK)
-	b.add_theme_color_override("font_focus_color",INK)
-	b.add_theme_color_override("font_hover_pressed_color",INK)
-	b.add_theme_stylebox_override("focus",flat(Color.TRANSPARENT,19,Color("9570c2")))
-	b.pressed.connect(fn)
-	return mount(parent,b,expand)
+		b.add_theme_stylebox_override(state,sb)
+		b.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",Color("948da4") if off else colors[3])
+	b.add_theme_color_override("font_focus_color",colors[3])
+	var focus:=flat(Color.TRANSPARENT,11,Color("b590fb"))
+	focus.set_border_width_all(2)
+	b.add_theme_stylebox_override("focus",focus)
 
 func edit(parent,value:String,placeholder:String="",width:=120,expand:=true) -> LineEdit:
 	var e := LineEdit.new()
 	e.text=value
 	e.placeholder_text=placeholder
 	e.custom_minimum_size=Vector2(width,43)
-	e.add_theme_stylebox_override("normal",inked(Color("fcfaff"),13,10,0))
-	e.add_theme_stylebox_override("focus",inked(Color("f0fff9"),13,10,0,3))
+	e.add_theme_stylebox_override("normal",flat(Color("fcfbff"),11,Color("cfc7de"),12))
+	e.add_theme_stylebox_override("focus",inked(Color.TRANSPARENT,11,12,0,2))
 	e.add_theme_color_override("font_color",INK)
-	e.add_theme_color_override("caret_color",ACCENT)
+	e.add_theme_color_override("caret_color",VIOLET)
+	e.add_theme_color_override("selection_color",Color("d7caf8"))
+	e.add_theme_color_override("font_selected_color",INK)
+	e.add_theme_stylebox_override("read_only",flat(Color("f3f1f9"),11,EDGE,12))
 	e.add_theme_color_override("font_placeholder_color",Color("8d809f"))
 	e.add_theme_color_override("font_uneditable_color",MUTED)
 	return mount(parent,e,expand)
 
-func picker(parent,entries:Array,idx:=0,expand:=true) -> OptionButton:
-	var b := OptionButton.new()
-	b.custom_minimum_size=Vector2(136,42)
-	b.fit_to_longest_item=false
-	b.clip_text=true
+func picker(parent,entries:Array,idx:=0,expand:=true) -> Choice:
+	var b:=Choice.new()
+	b.add_theme_font_override("font",bold)
+	b.add_theme_font_size_override("font_size",15)
 	for item in entries:
 		b.add_item(str(item))
-	for st in ["normal","hover","pressed","disabled"]:
-		b.add_theme_stylebox_override(st,inked(MINT if st in ["pressed","hover"] else Color("f1ecff"),13,10,2))
-		b.add_theme_color_override("font_"+("" if st=="normal" else st+"_")+"color",MUTED if st=="disabled" else INK)
-	b.add_theme_color_override("font_focus_color",INK)
-	b.add_theme_color_override("font_hover_pressed_color",INK)
-	b.add_theme_color_override("arrow",INK)
-	b.add_theme_color_override("arrow_hover",INK)
-	b.add_theme_constant_override("modulate_arrow",1)
-	b.add_theme_font_override("font",bold)
-	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	if idx>=0 and idx<entries.size():
-		b.select(idx)
+	b.select(idx)
 	return mount(parent,b,expand)
 
 func spacer(parent):
@@ -212,11 +274,11 @@ func form_row(parent,caption:String,default_value:String="",placeholder:String="
 func check(parent,txt:String) -> CheckBox:
 	var c := CheckBox.new()
 	c.text=txt
-	c.add_theme_color_override("checkbox_checked_color",INK)
+	c.add_theme_color_override("checkbox_checked_color",VIOLET)
 	c.add_theme_color_override("checkbox_unchecked_color",INK)
 	for state in ["font_color","font_pressed_color","font_hover_color","font_hover_pressed_color"]:
 		c.add_theme_color_override(state,INK)
-	c.add_theme_stylebox_override("normal",flat(Color("f2eaff"),6,Color.TRANSPARENT,6))
+	c.add_theme_stylebox_override("normal",flat(Color("f6f4fb"),10,Color.TRANSPARENT,9))
 	for state in ["pressed","hover","hover_pressed"]:
-		c.add_theme_stylebox_override(state,flat(MINT,6,Color.TRANSPARENT,6))
+		c.add_theme_stylebox_override(state,flat(Color("ede6ff"),10,Color.TRANSPARENT,9))
 	return mount(parent,c)

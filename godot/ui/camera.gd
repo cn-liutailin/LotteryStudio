@@ -17,7 +17,8 @@ signal ticket(value: String)
 
 static var last_key := ""
 var event_id := ""
-var devices: OptionButton
+const DeviceChoice=preload("res://ui/choice.gd")
+var devices: DeviceChoice
 var refresh: Button
 var toggle: Button
 var privacy: Button
@@ -32,10 +33,13 @@ var ended_at := 0
 func setup(ui, event: String):
 	event_id = event
 	add_theme_constant_override("separation", 10)
-	var row = ui.line(self)
+	var row = ui.adaptive(self, 565)
 	devices = ui.picker(row, [])
-	refresh = ui.button(row, "刷新", list_devices)
-	toggle = ui.button(row, "开始扫码", _toggle, true)
+	devices.placeholder = "暂无可用摄像头"
+	devices.accessibility_name = "扫码摄像头"
+	var actions = ui.line(row,9)
+	refresh = ui.button(actions, "刷新", list_devices)
+	toggle = ui.button(actions, "开始扫码", _toggle, true)
 	status = ui.hint(self, "")
 	privacy = ui.button(self, "打开 Windows 相机隐私设置", func(): OS.shell_open("ms-settings:privacy-webcam"))
 	privacy.hide()
