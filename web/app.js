@@ -30,7 +30,7 @@ function refresh() {
   if(!e) return;
   const state=Lottery.status(e);
   el("state").textContent=demo()?"演示专用，请填写虚构信息。":state+"  ·  "+e.end.slice(0,16)+" 截止（北京时间）";
-  el("edition").textContent=demo()?"DEMO  /  演示":"CAMPUS GALA";
+  el("edition").textContent=demo()?"DEMO   /   演示场":"CAMPUS   /   LUCKY TICKET";
   el("issue").disabled=busy||state!=="开放报名";
 }
 el("event").onchange=()=>{el("verified").checked=false;refresh()};
@@ -38,53 +38,152 @@ el("form").oninput=ev=>{
   el("err").textContent="";
   if(ev.target!==el("verified")) el("verified").checked=false;
 };
-function drawQR(canvas,data) {
-  const qr=qrcode(0,"M");
-  qr.addData(data,"Byte");
-  qr.make();
-  const count=qr.getModuleCount(), unit=12;
-  canvas.width=canvas.height=(count+8)*unit;
-  const c=canvas.getContext("2d");
-  c.fillStyle="#fff";c.fillRect(0,0,canvas.width,canvas.height);
-  c.fillStyle="#101828";
-  for(let y=0;y<count;y++) for(let x=0;x<count;x++) {
-    if(qr.isDark(y,x)) c.fillRect((x+4)*unit,(y+4)*unit,unit,unit);
-  }
+const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+let playing=null, timer=0, audio=null, sound=false, phase="form";
+function phaseTo(next,label){
+  phase=next;
+  document.body.dataset.phase=phase;
+  el("display").textContent=label;
 }
+function step(ms,fn){
+  clearTimeout(timer);
+  if(reduced.matches)fn();
+  else timer=setTimeout(fn,ms);
+}
+function say(message){
+  el("announce").textContent=message;
+}
+function focusOn(id){
+  el(id).focus({preventScroll:true});
+}
+// Optional, locally synthesized motor pulses and a short paper rip.
+el("sound").onclick=()=>{
+  sound=!sound;
+  if(!sound&&playing)playing.stop();
+  try{
+    if(sound){
+      audio ??= new (window.AudioContext||window.webkitAudioContext)();
+      audio.resume().catch(()=>{});
+    }
+  }catch{sound=false;el("sound").hidden=true}
+  el("sound").setAttribute("aria-pressed",String(sound));
+  if(sound)foley("on");
+};
+function foley(action){
+  if(!sound||!audio||audio.state!=="running")return;
+  const motor=action==="motor",length=motor?1.96:action==="tear" ? .36 : .07;
+  const buf=audio.createBuffer(1,Math.ceil(length*audio.sampleRate),audio.sampleRate);
+  const samples=buf.getChannelData(0);
+  let noise=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/audio.sampleRate,u=t/length;
+    noise=noise*.62+(Math.random()-.5)*.38;
+    const edge=Math.min(1,90*u,45*(1-u));
+    if(motor){
+      const pulse=(u*5+.02)%1;
+      samples[i]=pulse>.87?0:edge*(.055*noise+.013*Math.sin(t*1200)+.06*noise*(i%920<160));
+    }else if(action==="tear"){
+      samples[i]=edge*noise*(.13+.15*Math.pow(Math.sin(t*113),4))*(1-.6*u);
+    }else samples[i]=.044*edge*Math.sin(4500*t);
+  }
+  const node=audio.createBufferSource();
+  node.buffer=buf;node.connect(audio.destination);node.start();
+  playing=node;
+  node.onended=()=>{node.disconnect();if(playing===node)playing=null};
+}
+
+function showTicket(){
+  el("start").hidden=true;
+  el("result").hidden=false;
+  el("prompt").hidden=false;
+  el("pull").disabled=el("tear").disabled=true;
+  el("tear").hidden=false;
+  el("clue").textContent="正在打印…";
+  phaseTo("printing","PRINT");
+  say("正在打印纪念票根");
+  if(!reduced.matches)foley("motor");
+  step(1970,()=>{
+    phaseTo("attached","TEAR");
+    el("pull").disabled=el("tear").disabled=false;
+    el("clue").textContent="点击撕下纪念票根";
+    say("打印完成，点击票根撕下");
+    focusOn("tear");
+  });
+}
+function detach(){
+  if(phase!=="attached") return;
+  phaseTo("tearing","DONE");
+  el("tear").disabled=el("pull").disabled=true;
+  el("prompt").hidden=true;
+  el("sound").disabled=true;
+  foley("tear");
+  step(590,()=>{
+    phaseTo("free","DONE");
+    el("tear").hidden=true;
+    el("actions").hidden=false;
+    say("票根已撕下，可以保存。"+el("next").textContent);
+    focusOn("save");
+  });
+}
+el("pull").onclick=el("tear").onclick=detach;
 el("form").onsubmit=async ev=>{
   ev.preventDefault();
-  if(busy) return;
+  if(busy||phase!=="form")return;
   const e=current();
-  if(!e||Lottery.status(e)!=="开放报名") return refresh();
-  busy=true;el("event").disabled=true;refresh();
+  if(!e||Lottery.status(e)!=="开放报名")return refresh();
+  const input={name:el("name").value,id:el("id").value};
+  busy=true;
+  el("err").textContent="";
+  el("event").disabled=el("name").readOnly=el("id").readOnly=el("verified").disabled=true;
+  refresh();
   try{
-    ticket=await Lottery.issue(e,{name:el("name").value,id:el("id").value});
+    ticket=await Lottery.issue(e,input);
     const d=ticket.credential;
+    let code=null;
+    try{
+      const qr=qrcode(0,"M");
+      qr.addData(ticket.qr,"Byte");qr.make();code=qr;
+    }catch{/* Manual redemption remains available. */}
     el("title").textContent=e.name;
     el("number").textContent=d.ticket;
-    el("badge").textContent=demo()?"演 示 凭 证   /   DEMO":"幸 运 凭 证   /   LUCKY TICKET";
     el("suffix").textContent=ticket.suffix;
-    el("person").textContent=[d.name,d.id.slice(0,4)+"****"+d.id.slice(-2)].join("  ·  ");
+    el("person").textContent=d.name+" · "+d.id.slice(0,4)+"****"+d.id.slice(-2);
     el("json").value=JSON.stringify(d);
-    el("qr").hidden=false;
-    try{drawQR(el("qr"),ticket.qr);}catch{el("qr").hidden=true;}
+    const img=el("ticketArt");
+    img.src=TicketArt.print(e,ticket,demo(),code);
+    if(img.decode)await img.decode();
     el("manual").hidden=demo();
-    if(!demo()) el("manual").href=e.form_url;
-    el("next").textContent=demo()?"演示场不会提交问卷。下载后可在 Godot 中练习导入。":"还差一步，请复制凭证并在问卷中粘贴、提交。";
-    el("go").textContent=demo()?"下载模拟问卷 CSV":"复制凭证并前往问卷  →";
-    el("copyState").textContent=el("qr").hidden?"二维码未生成，兑奖时可手动查号。":"";
-    el("start").hidden=true;el("result").hidden=false;
+    if(!demo())el("manual").href=e.form_url;
+    el("next").textContent=demo()?"演示场 · 可下载模拟问卷，在工作台练习导入。":"还差一步，请将凭证粘贴到问卷并提交。";
+    el("go").textContent=demo()?"下载模拟问卷 CSV":"复制凭证并前往问卷 →";
+    el("saveState").textContent=demo()?"也可长按票根保存，或直接截图。":"请先保存或截图，再提交报名问卷。";
+    el("copyState").textContent=code?"":"二维码未生成，兑奖时可手动查号。";
+    document.activeElement?.blur();
     window.scrollTo(0,0);
-  }catch(err){el("err").textContent=err.message;}
-  finally{busy=false;el("event").disabled=false;refresh();}
+    phaseTo("retract","PRINT");
+    step(320,showTicket);
+  }catch(err){
+    ticket=null;
+    el("err").textContent=err.message||"打印失败，请重试。";
+  }finally{
+    busy=false;
+    el("event").disabled=el("name").readOnly=el("id").readOnly=el("verified").disabled=false;
+    refresh();
+  }
 };
 el("back").onclick=()=>{
+  clearTimeout(timer);
   ticket=null;
   el("verified").checked=false;
-  el("result").hidden=true;el("start").hidden=false;
-  el("fallback").hidden=true;el("imagePreview").hidden=true;
+  el("actions").hidden=el("result").hidden=el("fallback").hidden=true;
+  el("start").hidden=false;
+  el("ticketArt").removeAttribute("src");
   el("json").value="";
+  el("copyState").textContent="";
+  el("sound").disabled=false;
+  phaseTo("form","READY");
   refresh();window.scrollTo(0,0);
+  focusOn("name");
 };
 async function copy(go) {
   const e=current();
@@ -96,6 +195,7 @@ async function copy(go) {
     if(demo()) el("copyState").textContent="已复制模拟凭证。";
     if(go) location.href=e.form_url;
   }catch{
+    if(el("json").value!==payload)return;
     el("fallback").hidden=false;
     el("copyState").textContent="无法自动复制，请手动复制下方凭证。";
     el("json").focus();el("json").select();
@@ -116,46 +216,9 @@ el("go").onclick=()=>{
 };
 el("copy").onclick=()=>copy(false);
 el("save").onclick=()=>{
-  const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1680;
-  const g=canvas.getContext("2d");
-  const ink="#392560";
-  const pill=(x,y,w,h,r,color)=>{
-    g.beginPath();
-    r=Math.min(r,w/2,h/2);
-    g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
-    g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();
-    g.fillStyle=color;g.fill();g.lineWidth=8;g.strokeStyle=ink;g.stroke();
-  };
-  g.fillStyle="#f5efff";g.fillRect(0,0,1080,1680);
-  g.fillStyle="#e5d9f8";
-  for(let y=8;y<1680;y+=44) for(let x=8;x<1080;x+=44){
-    g.beginPath();g.arc(x,y,3,0,Math.PI*2);g.fill();
-  }
-  const line=(s,y,fs,col=ink)=>{
-    g.fillStyle=col;g.font="800 "+fs+"px system-ui,sans-serif";g.textAlign="center";
-    g.fillText(s,540,y,870);
-  };
-  pill(186,41,708,100,50,"#ffe680");
-  line("✦    LotteryStudio   /   "+(demo()?"DEMO":"LUCKY TICKET"),107,44);
-  pill(64,196,952,1274,62,ink);
-  pill(64,180,952,1274,62,"#fff9ef");
-  line(el("title").textContent,305,59);
-  line(el("number").textContent,465,128);
-  pill(284,506,512,80,40,"#9cebd4");
-  line("备用识别码   "+ticket.suffix,560,38);
-  const qr=el("qr");
-  if(!qr.hidden){
-    const side=Math.min(642,qr.width);
-    pill(540-side/2-12,942-side/2-12,side+24,side+24,22,"#fff");
-    g.imageSmoothingEnabled=false;
-    g.drawImage(qr,540-side/2,942-side/2,side,side);
-  }
-  line(el("person").textContent,1370,46);
-  line("兑奖请出示此凭证和本人校园卡",1557,44);
-  line("仅生成凭证不等于报名成功",1622,33,"#685681");
-  const url=canvas.toDataURL("image/png");
-  el("imagePreview").src=url;el("imagePreview").hidden=false;
-  el("copyState").textContent="如未弹出下载，请长按下图保存。";
-  download(url,current().id+"_"+ticket.credential.ticket+".png");
+  if(phase!=="free"||!ticket)return;
+  el("saveState").textContent="如未弹出下载，请长按上方票根保存。";
+  download(el("ticketArt").src,current().id+"_"+ticket.credential.ticket+".png");
 };
+TicketArt.banner();
 load();

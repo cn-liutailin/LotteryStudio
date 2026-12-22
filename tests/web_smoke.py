@@ -32,7 +32,10 @@ def main(root, playwright):
         page.fill("#id", "2025000001")
         page.check("#verified")
         page.click("#issue")
-        page.wait_for_selector("#number")
+        page.wait_for_selector('body[data-phase="attached"]')
+        page.click("#tear")
+        page.wait_for_selector('body[data-phase="free"]')
+        page.wait_for_function("document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).length === 0")
         assert page.locator("#number").inner_text() == example["credential"]["ticket"]
         assert page.locator("#suffix").inner_text() == example["suffix"]
         page.screenshot(path=root/"ticket.png", full_page=True)

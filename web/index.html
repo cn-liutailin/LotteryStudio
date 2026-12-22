@@ -3,69 +3,89 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f6f2ff">
+<meta name="theme-color" content="#132343">
 <meta name="referrer" content="no-referrer">
-<title>LotteryStudio · 晚会领号</title>
-<link rel="stylesheet" href="style.css">
+<title>LotteryStudio · 纪念票根</title>
+<link rel="stylesheet" href="press.css">
 <script defer src="vendor/qrcode.js"></script>
 <script defer src="credential.js"></script>
+<script defer src="ticket.js"></script>
 <script defer src="app.js"></script>
 </head>
-<body class="signup">
+<body data-phase="form">
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <main>
-<header><b><i>✦</i> LotteryStudio</b><span id="edition">CAMPUS GALA</span></header>
-<section id="start">
-<div class="hero">
-<svg viewBox="0 0 160 72" aria-hidden="true" fill="#ffe680" stroke="#392560" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
-<ellipse cx="80" cy="65" rx="24" ry="4" fill="#e0d5f3" stroke="none"/>
-<g transform="translate(80 32) rotate(-28)">
-<circle r="27" fill="#fff9ef"/><path d="M-27 0A27 27 0 0 1 27 0Z" fill="#ff9ec7"/>
-<path d="M-24 3Q-20 20 1 24Q-9 25 -17 18Q-25 12 -24 3" fill="#c8b7e9" stroke="none"/>
-<path d="M-12 -14Q-8 -18 -3 -18" fill="none" stroke="#fff" stroke-width="6"/>
-</g>
-<path d="M104 4L109 14L120 15L112 23L114 34L104 28L94 34L96 23L88 15L99 14Z"/>
-<path d="M34 15L37 24L46 27L37 30L34 39L31 30L22 27L31 24Z" fill="#9cebd4"/>
-<path d="M125 41L128 48L135 51L128 54L125 61L122 54L115 51L122 48Z"/>
-<path d="M38 52L45 48M49 59L52 53M130 33L138 29" fill="none"/>
-</svg>
-<h1>领取幸运号码</h1><p id="sub">请按本人校园卡填写信息</p></div>
-<form id="form" class="paper">
-<label for="event">选择活动</label>
-<div class="event-picker"><select id="event" required disabled aria-describedby="state"><option value="">正在加载…</option></select></div>
-<div id="state" role="status"></div>
-<label for="name">真实姓名</label><input type="text" id="name" placeholder="与校园卡一致" required maxlength="60" autocomplete="off">
-<label for="id" id="idlabel">学工号</label><input type="text" id="id" inputmode="numeric" placeholder="请输入 10 位数字" required maxlength="10" autocomplete="off">
-<label class="consent"><input type="checkbox" id="verified" required>我已核对信息，知悉兑奖需出示截图与本人校园卡。</label>
-<p class="warning" id="err" role="alert"></p>
-<button id="issue" disabled>生成抽奖凭证  →</button>
-<p class="help">姓名与学工号用于抽奖和核验。凭证含完整信息，请仅粘贴至主办方问卷。</p>
-</form>
-</section>
-<section id="result" hidden>
-<article class="paper receipt">
-<div class="kicker" id="badge">幸运凭证</div>
-<h2 id="title"></h2>
-<div id="number"></div>
-<div class="mini">备用识别码　<b id="suffix"></b></div>
-<canvas id="qr" width="540" height="540" aria-label="兑奖二维码"></canvas>
-<div id="person"></div>
-<div class="tear"></div>
-<strong>请截图保存本凭证</strong>
-<p>中奖后凭截图与本人校园卡兑奖</p>
-</article>
-<div class="actions">
-<p id="next">还差一步，请复制凭证并在问卷中粘贴、提交。</p>
-<button id="go">复制凭证并前往问卷  →</button>
-<div class="pair"><button class="secondary" id="copy">单独复制凭证</button><button class="secondary" id="save">保存票券图片</button></div>
-<p id="copyState" role="status"></p>
-<div id="fallback" hidden>
-<label for="json">请长按全选并复制下方完整内容</label>
-<textarea id="json" readonly rows="5" spellcheck="false"></textarea>
-<a id="manual" rel="noreferrer">复制后打开问卷 →</a>
-</div>
-<img id="imagePreview" hidden alt="长按保存票券">
-<button class="link" id="back">返回修改信息</button>
-</div></section>
-<footer>LOTTERY STUDIO　 /　 CAMPUS EDITION</footer>
+  <div id="printer">
+    <div class="face">
+      <div class="brand">
+        <svg viewBox="0 0 42 42" aria-hidden="true"><rect x="1" y="1" width="40" height="40" rx="11" fill="#203456"/><path fill="#ffb65c" d="M21 5Q23 19 37 21Q23 23 21 37Q19 23 5 21Q19 19 21 5"/><circle cx="31" cy="11" r="2.5" fill="#fff6dd"/></svg>
+        <div>LotteryStudio<small>TICKET PRINTER</small></div>
+      </div>
+      <div class="panel"><span id="lamp"></span><span id="display">READY</span></div>
+      <button id="sound" type="button" aria-label="打印和撕票音效" aria-pressed="false" title="打印和撕票音效">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/><path class="mute" d="m16 10 5 5m0-5-5 5"/><path class="audible" d="M16 9q3 3 0 6M19 6q6 6 0 12"/></svg>
+      </button>
+    </div>
+    <div class="groove"><div class="slot"></div></div>
+    <div class="base"></div>
+  </div>
+  <div id="mouth">
+    <section id="start">
+      <form id="form">
+        <div class="hero">
+          <canvas id="scene" width="1080" height="354" aria-hidden="true"></canvas>
+          <div><span id="edition">CAMPUS GALA</span><h1>领取幸运号码</h1><p>打印一张专属纪念票根</p></div>
+        </div>
+        <div class="fields">
+          <label for="event">选择活动</label>
+          <div class="picker"><select id="event" required disabled aria-describedby="state"><option value="">正在加载…</option></select></div>
+          <div id="state" role="status"></div>
+          <label for="name">真实姓名</label>
+          <input type="text" id="name" placeholder="与校园卡一致" required maxlength="60" autocomplete="off">
+          <label for="id" id="idlabel">学工号</label>
+          <input type="text" id="id" inputmode="numeric" placeholder="请输入 10 位数字" required maxlength="10" autocomplete="off">
+          <label class="consent"><input type="checkbox" id="verified" required>我已核对信息，兑奖时会出示票根截图与本人校园卡。</label>
+          <p id="err" role="alert"></p>
+          <button id="issue" class="primary" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></svg>打印纪念票根
+          </button>
+          <p class="help">凭证含姓名和完整学工号，仅限粘贴至主办方问卷。</p>
+        </div>
+        <div class="serial" aria-hidden="true"><b>LS</b><i></i> CAMPUS EDITION</div>
+      </form>
+    </section>
+    <section id="result" hidden aria-label="纪念票根">
+      <div class="stub" aria-hidden="true"></div>
+      <div id="paper">
+        <img id="ticketArt" alt="纪念票根" draggable="false" aria-describedby="details">
+        <button id="tear" type="button" aria-label="撕下纪念票根" aria-describedby="details" disabled></button>
+      </div>
+      <div id="details" class="sr"><span id="title"></span> 幸运号码 <span id="number"></span> 备用识别码 <span id="suffix"></span> <span id="person"></span></div>
+    </section>
+  </div>
+  <div id="prompt" hidden>
+    <button id="pull" type="button" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16 21 3"/></svg>
+      <span id="clue">正在打印…</span>
+    </button>
+  </div>
+  <div class="actions" hidden id="actions">
+    <button id="save" class="primary" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>保存纪念票根
+    </button>
+    <p id="saveState" role="status">也可长按票根保存，或直接截图。</p>
+    <div class="register">
+      <p id="next"></p>
+      <button id="go" type="button">复制凭证并前往问卷 →</button>
+      <div class="links"><button id="copy" type="button">单独复制凭证</button><button id="back" type="button">返回修改信息</button></div>
+      <p id="copyState" role="status"></p>
+      <div id="fallback" hidden>
+        <label for="json">请长按全选并复制下方完整内容</label>
+        <textarea id="json" readonly rows="5" spellcheck="false"></textarea>
+        <a id="manual" rel="noreferrer">复制后打开问卷 →</a>
+      </div>
+    </div>
+  </div>
+  <div class="sr" id="announce" role="status" aria-live="polite"></div>
 </main>
 </body></html>
