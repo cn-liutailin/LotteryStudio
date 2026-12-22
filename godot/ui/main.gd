@@ -234,7 +234,7 @@ func _process(delta):
 			screen.hide()
 			notify("扩展屏已断开，已隐藏演出窗口",true)
 
-func confirm(title:String,msg:String,fn:Callable):
+func confirm(title:String,msg:String,fn:Callable,accept_text:="确认"):
 	if has_pending_action:
 		return
 	var d:=ConfirmationDialog.new()
@@ -252,7 +252,7 @@ func confirm(title:String,msg:String,fn:Callable):
 			action.add_theme_stylebox_override(state,inked(bg if state=="normal" else MINT,16,7,2))
 			action.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",INK)
 		action.add_theme_color_override("font_focus_color",INK)
-	d.ok_button_text="确认"
+	d.ok_button_text=accept_text
 	d.cancel_button_text="取消"
 	d.theme=theme
 	d.exclusive=true
@@ -265,6 +265,7 @@ func confirm(title:String,msg:String,fn:Callable):
 		has_pending_action=false
 		d.queue_free())
 	d.popup_centered(Vector2i(mini(490,int(size.x)-36),190))
+	if accept_text!="确认": d.get_cancel_button().grab_focus()
 
 func _file_dialog(save:bool,filter:String,default_file:String,caption:String) -> FileDialog:
 	var d := FileDialog.new()
@@ -1435,9 +1436,13 @@ func redeem():
 	jump.name="ShowRecords"
 	style_button(jump,"subtle")
 	responsive(jump,func(width,height):jump.visible=width<960 or height<620)
+	var default_note:=note.text
 	var reset:=func():
 		clear(results)
 		results.hide()
+		note.text=default_note
+		note.tooltip_text=default_note
+		note.add_theme_color_override("font_color",MUTED)
 	var open_ticket:=func(k:String):
 		if not active.rounds[active.winners[k].round-1].published: return
 		camera.stop()
@@ -1449,7 +1454,7 @@ func redeem():
 	history(records,open_ticket)
 	var search:=func(scanned:String=""):
 		camera.stop()
-		clear(results)
+		reset.call()
 		results.show()
 		var keys=active.find(scanned if not scanned.is_empty() else scanner.text)
 		if not scanned.is_empty() and keys.size()==1:
@@ -1459,9 +1464,16 @@ func redeem():
 			hint(card(results),"本场已公布记录中未找到匹配项，请核对场次与号码。",DANGER)
 		elif keys.size()>15:
 			hint(card(results),"匹配记录较多，请使用学工号或抽奖号查询。",DANGER)
+		elif keys.size()==1:
+			redeem_card(results,keys[0])
 		else:
-			for k in keys:
-				redeem_card(results,k)
+			var choices:=card(results)
+			hint(choices,"匹配到多条记录，请先核对号码与学工号，再选择一人。")
+			for key in keys:
+				var person=active.pool[key]
+				var match_row:=line(choices)
+				wrap_label(match_row,"%s   ·   %s   ·   %s"%[person.display,person.name,person.id])
+				button(match_row,"查看",open_ticket.bind(key))
 		_reveal_actions(results.get_child(0))
 	button(row,"查询",search,true)
 	button(row,"清空",func():
@@ -1492,21 +1504,74 @@ func redeem_card(parent,k:String):
 		if w.state=="redeemed": hint(box,"此号码已完成兑奖，请勿重复发奖。",ACCENT)
 		hint(box,"处理时间  "+w.changed.replace("T"," ").trim_suffix("Z")+" UTC    "+w.reason)
 		return
-	var verified:=check(box," 已核对截图、校园卡、姓名和学工号")
-	var action:=button(box,"确认兑奖",func():
-		if verified.button_pressed:
-			confirm("核销 "+p.display,"本人信息核验通过，发放 "+active.config.prizes[w.prize].name+"？",commit_status.bind(k,"redeemed","已核验截图及本人校园卡")),true)
-	action.disabled=true
-	verified.toggled.connect(func(on):action.disabled=not on)
-	var controls:=adaptive(box,655)
-	var reason:=edit(controls,"","取消或弃奖的原因（补抽前必填）")
-	var reasons:=flow(controls)
-	for state in ["invalid","expired"]:
-		button(reasons,"标记"+STATUS[state],func():
-			if reason.text.strip_edges().is_empty():
-				notify("请先写明原因",true)
-				return
-			confirm(STATUS[state],"取消 "+p.display+" 的名额并保留原记录？\n该参与者不会重新入池，可在开奖控制中补抽。",commit_status.bind(k,state,reason.text)))
+	rule(box)
+	_claim_actions(stack(box,12,true),k)
+
+# Rebuild this area on each mode change so a previous check or input cannot carry over.
+func _claim_actions(area:VBoxContainer,k:String):
+	clear(area)
+	var normal:=adaptive(area,545)
+	var verified:=check(normal," 已核对截图、校园卡、姓名和学工号")
+	verified.name="VerifyClaim"
+	var issue:=button(normal,"确认兑奖",func():
+		if verified.is_visible_in_tree() and verified.button_pressed:
+			_confirm_claim(k,"redeemed","已核验截图及本人校园卡",verified),true)
+	issue.name="IssuePrize"
+	issue.disabled=true
+	verified.toggled.connect(func(on):issue.disabled=not on)
+	rule(area)
+	var other:=flow(area,8)
+	label(other,"不发奖",15,MUTED)
+	var waive:=button(other,"登记弃奖",_exception_form.bind(area,k,"expired"))
+	waive.name="WaivePrize"
+	var invalid:=button(other,"标记资格无效",_exception_form.bind(area,k,"invalid"))
+	invalid.name="InvalidatePrize"
+
+func _exception_form(area:VBoxContainer,k:String,state:String):
+	if has_pending_action or not area.is_visible_in_tree() or state not in ["expired","invalid"]: return
+	clear(area)
+	var waived:=state=="expired"
+	var title:="登记弃奖" if waived else "标记资格无效"
+	var heading:=line(area,10)
+	badge(heading,title,Color("ffebf1"),DANGER,16)
+	wrap_label(heading,"不发放奖品，名额可补抽。",15)
+	var reason:=edit(area,"","必填，请说明弃奖原因" if waived else "必填，请说明资格无效的原因")
+	reason.name="ExceptionReason"
+	reason.accessibility_name=title+"原因（必填）"
+	reason.keep_editing_on_text_submit=true
+	var controls:=flow(area)
+	var cancel:=button(controls,"取消",func():
+		_claim_actions(area,k)
+		area.find_child("WaivePrize" if waived else "InvalidatePrize",true,false).grab_focus())
+	cancel.name="CancelException"
+	var submit:=button(controls,"确认弃奖" if waived else "确认资格无效",func():
+		if reason.is_visible_in_tree() and not reason.text.strip_edges().is_empty():
+			_confirm_claim(k,state,reason.text.strip_edges(),reason))
+	submit.name="SubmitException"
+	style_button(submit,"danger")
+	submit.disabled=true
+	reason.text_changed.connect(func(value):submit.disabled=value.strip_edges().is_empty())
+	reason.grab_focus()
+	_reveal_actions(submit)
+
+func _confirm_claim(k:String,state:String,reason:String,origin:Control):
+	if has_pending_action or not origin.is_visible_in_tree(): return
+	var model=active
+	var person=model.pool[k]
+	var award:String=model.config.prizes[model.winners[k].prize].name
+	var action:String={"redeemed":"确认发奖","expired":"确认弃奖","invalid":"确认资格无效"}[state]
+	var summary:="%s  ·  %s  ·  %s\n%s"%[person.display,person.name,person.id,award]
+	if state=="redeemed":
+		summary+="\n已核对本人信息，确认发放奖品？"
+	else:
+		summary+="\n原因："+reason.left(80)+("…" if reason.length()>80 else "")
+		summary+="\n不发奖。该名额可补抽，此人不再入池。"
+	confirm(action+"  /  "+person.display,summary,func():
+		if active!=model or not is_instance_valid(origin) or not origin.is_visible_in_tree(): return
+		if state=="redeemed":
+			if not (origin as CheckBox).button_pressed: return
+		elif (origin as LineEdit).text.strip_edges()!=reason: return
+		commit_status(k,state,reason),action)
 
 func commit_status(k:String,state:String,reason:String):
 	if active.change_status(k,state,reason):

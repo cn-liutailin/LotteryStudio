@@ -58,6 +58,9 @@ func menu_fits(c):
 	var r:Rect2=c.sheet.get_global_rect()
 	return r.position.x>=9 and r.position.y>=9 and r.end.x<main.size.x and r.end.y<main.size.y and not c.scroller.get_h_scroll_bar().visible
 
+func find_claim(node_name:String):
+	return main.body.find_child(node_name,true,false)
+
 func run():
 	var base:=OS.get_environment("LOTTERY_TEST").replace("\\","/").to_lower()
 	if base.is_empty() or not OS.get_user_data_dir().replace("\\","/").to_lower().begins_with(base+"/") or FileAccess.file_exists("user://settings.cfg") or DisplayServer.get_name()=="headless":
@@ -258,7 +261,58 @@ func run():
 	check(main.scanner.text==main.active.pool[winner].display and main.body.find_child("ClaimState",true,false).text=="待兑奖","direct lookup")
 	var authorize=main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="确认兑奖")[0]
 	check(authorize.disabled and main.active.winners[winner].state=="pending","click never redeems")
-	main.commit_status(winner,"redeemed","校园卡")
+	# Keep dialogs inside the test viewport. Exercise actual UI callbacks on synthetic tickets.
+	surface.gui_embed_subwindows=true
+	check(find_claim("ExceptionReason")==null,"no reason on normal claim")
+	if OS.get_environment("LS_IMAGES")!="":
+		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("normal.png"))
+	var verify=find_claim("VerifyClaim")
+	click(verify.get_global_rect().get_center(),verify)
+	await settle()
+	check(not authorize.disabled,"verified claim enabled")
+	var waiver=find_claim("WaivePrize")
+	click(waiver.get_global_rect().get_center(),waiver)
+	await settle()
+	var reason=find_claim("ExceptionReason")
+	var submit=find_claim("SubmitException")
+	check(find_claim("IssuePrize")==null and find_claim("VerifyClaim")==null,"no award controls during waiver")
+	check(reason.has_focus() and submit.disabled,"reason focused, submission initially blocked")
+	reason.text="    "
+	reason.text_changed.emit(reason.text)
+	submit.pressed.emit()
+	check(submit.disabled and not main.has_pending_action,"whitespace rejected")
+	reason.text="本人自愿放弃领奖"
+	reason.text_changed.emit(reason.text)
+	key(KEY_ENTER)
+	await settle()
+	check(not submit.disabled and not main.has_pending_action and main.active.winners[winner].state=="pending","Enter in reason field does not submit")
+	if OS.get_environment("LS_IMAGES")!="":
+		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("waive.png"))
+	click(submit.get_global_rect().get_center(),submit)
+	await settle()
+	check(main.has_pending_action and main.dialog.ok_button_text=="确认弃奖" and main.dialog.dialog_text.contains(reason.text),"specific waiver confirmation")
+	main.dialog.canceled.emit()
+	await settle()
+	check(reason.text=="本人自愿放弃领奖" and not main.has_pending_action,"dialog cancel keeps reason")
+	find_claim("CancelException").pressed.emit()
+	await settle()
+	check(find_claim("IssuePrize").disabled and not find_claim("VerifyClaim").button_pressed and find_claim("ExceptionReason")==null,"cancel resets verification")
+	find_claim("InvalidatePrize").pressed.emit()
+	await settle()
+	check(find_claim("ExceptionReason").text=="" and find_claim("SubmitException").text=="确认资格无效" and find_claim("IssuePrize")==null,"invalid has its own empty form")
+	main.scanner.text=main.active.pool[keys[8]].id
+	main.scanner.text_changed.emit(main.scanner.text)
+	main.scanner.text_submitted.emit(main.scanner.text)
+	await settle()
+	check(find_claim("IssuePrize").disabled and find_claim("ExceptionReason")==null,"new ticket clears prior mode")
+	main.scanner.text=main.active.pool[winner].id
+	main.scanner.text_submitted.emit(main.scanner.text)
+	await settle()
+	find_claim("VerifyClaim").button_pressed=true
+	find_claim("IssuePrize").pressed.emit()
+	await settle()
+	check(main.has_pending_action and main.dialog.ok_button_text=="确认发奖" and main.dialog.dialog_text.contains(main.active.pool[winner].id),"award confirmation identifies recipient")
+	main.dialog.confirmed.emit()
 	await settle()
 	check(main.record_filter=="pending" and main.body.find_children("Ticket_*","Button",true,false).size()==13 and main.body.find_child("Filter_redeemed",true,false).text.ends_with(" 6"),"refresh counts and preserve filter")
 	main.scanner.text=main.active.pool[winner].id
@@ -268,12 +322,27 @@ func run():
 	main.body.find_child("Filter_redeemed",true,false).pressed.emit()
 	await settle()
 	check(main.body.find_children("Ticket_*","Button",true,false).size()==6,"redeemed list refreshed")
+	var neighbor=keys[9]
+	var original_name=main.active.pool[neighbor].name
+	main.active.pool[neighbor].name=main.active.pool[keys[8]].name
+	main.scanner.text=main.active.pool[neighbor].name
+	main.scanner.text_submitted.emit(main.scanner.text)
+	await settle()
+	var matches=find_claim("ClaimDetails").find_children("*","Button",true,false).filter(func(b):return b.text=="查看")
+	check(matches.size()==2 and find_claim("IssuePrize")==null and find_claim("WaivePrize")==null,"require a single matching identity")
+	matches[1].pressed.emit()
+	await settle()
+	check(main.scanner.text==main.active.pool[neighbor].display and find_claim("IssuePrize").disabled,"exact identity from matching list")
+	main.active.pool[neighbor].name=original_name
 	winner=keys[8]
 	for dims in [Vector2i(440,490),Vector2i(650,670),Vector2i(1024,600),Vector2i(1280,720),Vector2i(1920,1080)]:
 		root.size=dims
 		for i in main.MENU.size():
 			main.show_section(i)
 			if i==3:
+				# Allow the Windows device-list helper to finish before switching away.
+				var camera=main.body.find_child("ClaimCamera",true,false)
+				while not camera.process.is_empty(): await process_frame
 				main.scanner.text=main.active.pool[winner].id
 				main.scanner.text_submitted.emit(main.scanner.text)
 			await settle()
@@ -293,6 +362,31 @@ func run():
 	check(main.record_page==1 and main.body.find_children("Ticket_*","Button",true,false).size()==21,"oldest round via pager")
 	main.body.find_child("Filter_redeemed",true,false).pressed.emit()
 	check(main.record_page==0 and main.body.find_children("Ticket_*","Button",true,false).size()==6,"filter resets page")
+	root.size=Vector2i(440,490)
+	for state in ["expired","invalid"]:
+		var chosen=keys[9] if state=="expired" else keys[10]
+		main.scanner.text=main.active.pool[chosen].id
+		main.scanner.text_submitted.emit(main.scanner.text)
+		await settle()
+		find_claim("WaivePrize" if state=="expired" else "InvalidatePrize").pressed.emit()
+		await settle()
+		fit("compact exception "+state)
+		check(not main.note.text.contains("已兑奖") and not main.note.text.contains("已弃奖"),"clear previous outcome")
+		var field_reason=find_claim("ExceptionReason")
+		field_reason.text="  核对记录  "
+		field_reason.text_changed.emit(field_reason.text)
+		key(KEY_ENTER)
+		await settle()
+		check(not main.has_pending_action and find_claim("IssuePrize")==null and main.scroll.get_global_rect().encloses(find_claim("SubmitException").get_global_rect()),"only exception controls "+state)
+		if OS.get_environment("LS_IMAGES")!="" and state=="invalid":
+			surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("invalid-440.png"))
+		find_claim("SubmitException").pressed.emit()
+		await settle()
+		check(main.has_pending_action and main.dialog.ok_button_text==find_claim("SubmitException").text,"matching confirmation "+state)
+		main.dialog.confirmed.emit()
+		await settle()
+		check(main.active.winners[chosen].state==state and main.active.winners[chosen].reason=="核对记录","correct stored state and reason "+state)
+	check(main.body.find_child("Filter_redeemed",true,false).text.ends_with(" 6"),"exceptions never count as awards")
 	var real:=event_template()
 	real.id="DELETE-CONFIG-TEST"
 	main.open_session(real.id,"live",real,1)
