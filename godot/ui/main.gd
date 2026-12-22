@@ -5,6 +5,7 @@ const Importer = preload("res://core/importer.gd")
 const Stage = preload("res://ui/stage.gd")
 const Chimes = preload("res://ui/chimes.gd")
 const TicketCamera = preload("res://ui/camera.gd")
+const REHEARSAL_SIZE := 1000
 const MENU = ["开奖控制","活动配置","报名导入","中奖记录","兑奖核验","大屏与备份"]
 const STATUS = {"pending":"待兑奖","redeemed":"已兑奖","invalid":"资格无效","expired":"已弃奖"}
 var active
@@ -319,7 +320,7 @@ func open_session(id:String,kind:String,new_config:Dictionary={}):
 		elif not next.setup(new_config):
 			next.blocked=true
 		elif kind!="live":
-			var people:=Codec.demo_people(100)
+			var people:=Codec.demo_people(REHEARSAL_SIZE)
 			for p in people:
 				var data=Codec.identifiers(id,p.type,p.id)
 				p.merge(data,true)
@@ -362,7 +363,7 @@ func charge():
 	view.erase("single")
 	view.mode="charge"
 	view.title=active.config.prizes[active.rounds.back().prize].name
-	view.hint="第 %02d 轮   ·   即将揭晓 %d 位幸运观众"%[active.rounds.size(),active.rounds.back().keys_drawn.size()]
+	view.hint="即将揭晓 %d 位幸运观众"%active.rounds.back().keys_drawn.size()
 	view.footer=active.config.name
 
 func _build_navigation():
@@ -558,8 +559,13 @@ func _metrics():
 
 func _stage_badge():
 	if not is_instance_valid(stage_status): return
-	var names:={"ready":"待机","charge":"等待揭晓","result":"中奖名单","join":"参与介绍"}
-	stage_status.text="已黑屏" if view.black else names.get(view.mode,"待机")
+	var names:={"ready":"待机","join":"参与介绍"}
+	var status:String=names.get(view.mode,"待机")
+	if view.mode=="charge":
+		status="第 %02d 轮 · 等待揭晓"%active.rounds.size()
+	elif view.mode=="result":
+		status="第 %02d 轮 · 中奖名单"%(selected_round+1)
+	stage_status.text="已黑屏" if view.black else status
 	stage_status.add_theme_color_override("font_color",DANGER if view.black else ACCENT)
 
 func _show_prize():
@@ -693,7 +699,7 @@ func control_room():
 	_presentation_switch(ops)
 	rule(ops)
 	var op_title:=line(ops)
-	label(op_title,"本轮开奖",20,INK,true)
+	label(op_title,"下轮开奖" if view.mode=="result" and not active.unpublished() else "本轮开奖",20,INK,true)
 	badge(op_title,"待揭晓" if active.unpublished() else "第 %02d 轮"%(active.rounds.size()+1),Color("fff0d0") if active.unpublished() else SOFT,Color("8b5610") if active.unpublished() else VIOLET)
 	rule(ops)
 	label(ops,"选择奖项",15)
@@ -817,7 +823,7 @@ func request_draw(text:String):
 		return
 	var n:=int(text)
 	var title:String=active.config.prizes[prize].name
-	title+=" · 第 %d 轮"%(active.rounds.size()+1)
+	title+=" · 第 %02d 轮"%(active.rounds.size()+1)
 	confirm("确认抽取  /  "+mode_label(),"%s\n从 %d 人中抽取 %d 人。保存后不能重抽。"%[title,active.eligible_count(),n],func():
 		if active.draw(prize,n):
 			charge()
@@ -845,7 +851,6 @@ func display_round(index:int,at:int,skip:=false):
 	_public_numbers()
 	view.mode="result"
 	view.title=active.config.prizes[r.prize].name
-	view.title+="   /   第 %02d 轮"%(index+1)
 	view.erase("item_t")
 	view.t=Time.get_ticks_msec()*0.001
 	view.skip=skip or low_motion
@@ -992,7 +997,7 @@ func events():
 	if mode=="live":
 		button(row,"独立彩排",func():open_session(event_id,"rehearsal",active.config))
 		button(row,"导出网页配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
-	hint(panel,"导出后将 events.json 放入网页的 config 目录并发布。独立彩排不影响正式名单和开奖结果。")
+	hint(panel,"导出后将 events.json 放入网页的 config 目录并发布。独立彩排使用 %d 人，不影响正式名单和开奖结果。"%REHEARSAL_SIZE)
 	if mode=="live" and not active.locked():
 		event_form(false,panel)
 	else:

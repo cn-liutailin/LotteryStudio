@@ -50,8 +50,13 @@ func run():
 	var titles:=["第一轮抽奖","第二轮抽奖","第三轮抽奖"]
 	for i in 3:
 		main.prize=i
-		check(main.active.draw(i,10),"draw demo ten")
+		main._show_prize()
+		check(main.view.title==titles[i],"prize introduction retains the configured name")
+		check(main.active.draw(i,10),"draw ten")
 		main.charge()
+		main.show_section(0)
+		check(main.view.title==titles[i] and main.view.hint=="即将揭晓 10 位幸运观众","charge without round number")
+		check(main.stage_status.text=="第 %02d 轮 · 等待揭晓"%(i+1),"operator charge round")
 		check(not main.view.has("codes") and main.view.mode=="charge","charge hides previous results")
 		if i==1:
 			main.open_session(cfg.id,"live")
@@ -59,8 +64,9 @@ func run():
 		main.reveal()
 		var all_codes=main.view.codes.duplicate()
 		var revision=main.active.storage.revision
-		check(main.view.title.begins_with(titles[i]) and all_codes.size()==10,"ten visible after reveal")
+		check(main.view.title==titles[i] and all_codes.size()==10,"ten visible after reveal")
 		main._set_single(true)
+		check(main.view.title==titles[i] and main.stage_status.text=="第 %02d 轮 · 中奖名单"%(i+1),"single winner and backstage round")
 		check(main.view.codes==[all_codes[0]] and main.view.total==10,"only first public code")
 		main._step_number(1)
 		check(main.view.codes==[all_codes[1]],"next public code")
@@ -86,13 +92,14 @@ func run():
 	main.open_session(cfg.id,"live")
 	check(main.active.rounds.size()==3 and main.view.title==cfg.name,"complete on reload")
 	main.display_round(0,-1,true)
-	check(main.view.codes.size()==1 and main.view.title.begins_with(titles[0]),"review a prior round")
+	check(main.view.codes.size()==1 and main.view.title==titles[0] and main.stage_status.text=="第 01 轮 · 中奖名单","review a prior round")
 	var prefs:=ConfigFile.new()
 	check(prefs.load("user://settings.cfg")==OK and prefs.get_value("studio","single_mode",false),"mode saved to disk")
 	main._set_single(false)
 	var trial:=event_template()
 	trial.id="TRIAL-001"
 	main.open_session(trial.id,"rehearsal",trial)
+	check(main.active.pool.size()==1000 and main.active.eligible_count()==1000,"rehearsal starts with 1000 unique candidates")
 	var stage=load("res://ui/stage.gd").new()
 	root.add_child(stage)
 	stage.view=main.view
@@ -122,6 +129,7 @@ func run():
 	stage.sync_frame(start+3.6)
 	check(not rig.prize.visible and not rig.stamp.visible and not rig.spinning,"settled")
 	check(not stage.toy.visible and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"results release the stage")
+	check(stage.view.title==trial.prizes[0].name and main.active.eligible_count()==979,"rehearsal title and pool after 21 winners")
 	check(stage.view.codes.size()==21 and stage.view.offset==0,"all numbers including larger live batches")
 	main.display_round(0,0,true)
 	check(stage.view.codes.size()==10 and stage.view.offset==0,"first page")
@@ -129,6 +137,7 @@ func run():
 		check(str(code).length()<=16 and not str(code).begins_with("LS1:"),"public number only")
 	var first=stage.view.codes.duplicate()
 	main.display_round(0,1,true)
+	check(stage.view.title==trial.prizes[0].name and stage.view.footer=="第 2 / 3 页","paged replay only shows page number")
 	check(stage.view.codes.size()==10 and stage.view.offset==10 and not first.has(stage.view.codes[0]),"second page")
 	main.display_round(0,2,true)
 	check(stage.view.codes.size()==1 and stage.view.offset==20,"last page")
