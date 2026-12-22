@@ -4,6 +4,7 @@ const Codec = preload("res://core/codec.gd")
 const Importer = preload("res://core/importer.gd")
 const Stage = preload("res://ui/stage.gd")
 const Chimes = preload("res://ui/chimes.gd")
+const TicketCamera = preload("res://ui/camera.gd")
 const MENU = ["开奖控制","活动配置","报名导入","中奖记录","兑奖核验","大屏与备份"]
 const STATUS = {"pending":"待兑奖","redeemed":"已兑奖","invalid":"资格无效","expired":"已弃奖"}
 var active
@@ -272,7 +273,7 @@ func show_section(index:int):
 			b.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",Color("a1ebd3") if section==i else Color("e1e8f0"))
 	spacer(nav)
 	label(nav,"  "+mode_label(),17,Color("ffd390") if mode!="live" else Color("89dfb1"))
-	label(nav,"  本地运行   /   v0.1",13,Color("9cb4ca"))
+	label(nav,"  本地运行   /   v"+ProjectSettings.get_setting("application/config/version"),13,Color("9cb4ca"))
 	var h:=line(content)
 	label(h,MENU[section],26)
 	var tag:=label(h,str(active.config.get("name","未载入")),16,MUTED,true)
@@ -693,15 +694,22 @@ func history():
 
 func redeem():
 	var box:=card(body)
-	label(box,"扫码或手动查询",20)
-	hint(box,"使用键盘模式扫码枪（回车结尾），也可输入抽奖号、学工号或姓名。扫描仅查询。")
+	label(box,"摄像头扫码",20)
+	var camera:=TicketCamera.new()
+	box.add_child(camera)
+	camera.setup(self,event_id)
+	label(box,"手动查询",18)
+	hint(box,"扫码和手动查询都只查找已公布的中奖记录。核对本人校园卡后再确认兑奖。")
 	var row:=line(box)
 	scanner=edit(row,"","抽奖号 / 学工号 / 姓名 / LS1 二维码内容")
 	scanner.max_length=160
 	var results:=stack(body)
-	var search:=func():
+	var search:=func(scanned:String=""):
+		camera.stop()
 		clear(results)
-		var keys=active.find(scanner.text)
+		var keys=active.find(scanned if not scanned.is_empty() else scanner.text)
+		if not scanned.is_empty() and keys.size()==1:
+			scanner.text=active.pool[keys[0]].display
 		scanner.select_all()
 		if keys.is_empty():
 			hint(card(results),"本场已公布记录中未找到匹配项，请核对场次与号码。",DANGER)
@@ -713,6 +721,13 @@ func redeem():
 			redeem_card(results,k)
 	button(row,"查询",search,true)
 	scanner.text_submitted.connect(func(_s):search.call())
+	scanner.text_changed.connect(func(_s):
+		camera.stop()
+		clear(results))
+	camera.starting.connect(func():
+		scanner.clear()
+		clear(results))
+	camera.ticket.connect(func(value:String):search.call(value))
 	scanner.grab_focus()
 
 func redeem_card(parent,k:String):
