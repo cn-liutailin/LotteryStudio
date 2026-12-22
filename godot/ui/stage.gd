@@ -362,7 +362,7 @@ func _draw():
 		_tickets()
 	_word(view.title,Vector2(cx,95),56,INK,w-410)
 	if view.practice:
-		_word(view.get("practice_label","演示模式"),Vector2(108,92),23,Color("856fa5"),150)
+		_word(view.get("practice_label","彩排模式"),Vector2(108,92),23,Color("856fa5"),150)
 	var hint:String=view.hint
 	if age>=0:
 		if age<1.8: hint="正在揭晓"

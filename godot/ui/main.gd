@@ -8,8 +8,8 @@ const TicketCamera = preload("res://ui/camera.gd")
 const MENU = ["开奖控制","活动配置","报名导入","中奖记录","兑奖核验","大屏与备份"]
 const STATUS = {"pending":"待兑奖","redeemed":"已兑奖","invalid":"资格无效","expired":"已弃奖"}
 var active
-var mode := "demo"
-var event_id := Codec.DEMO
+var mode := "setup"
+var event_id := ""
 var section := 0
 var body:VBoxContainer
 var note:Label
@@ -80,7 +80,7 @@ func _ready():
 	# Reconstruct the activity index after migration, including a manually restored archive.
 	for dir in DirAccess.get_directories_at(data_root.path_join("live")) if DirAccess.dir_exists_absolute(data_root.path_join("live")) else []:
 		var eid:String = dir.trim_prefix("event_")
-		if dir.begins_with("event_") and Codec.valid_event(eid):
+		if dir.begins_with("event_") and eid!=Codec.DEMO and Codec.valid_event(eid):
 			id_names[eid]=settings.get_value("studio","events",{}).get(eid,eid)
 	display_index=clampi(int(settings.get_value("studio","display",1)),0,DisplayServer.get_screen_count()-1)
 	muted=settings.get_value("studio","mute",false)
@@ -104,11 +104,45 @@ func _ready():
 	mount(base,margin,true)
 	content=stack(margin,12,true)
 	resized.connect(_layout)
-	var previous:String=settings.get_value("studio","last",Codec.DEMO)
-	if previous!=Codec.DEMO and id_names.has(previous):
+	var previous:String=settings.get_value("studio","last","")
+	if id_names.has(previous):
 		open_session(previous,"live")
 	else:
-		open_session(Codec.DEMO,"demo")
+		_setup_page()
+
+func _setup_page():
+	screen.hide()
+	auto_left=0
+	active=null
+	mode="setup"
+	event_id=""
+	section=1
+	view.clear()
+	view.merge({"black":true,"mode":"ready"})
+	clear(nav)
+	clear(content)
+	section_picker=null
+	var heading:=line(content,10)
+	capsule_logo(heading)
+	label(heading,"LotteryStudio",21,INK,true)
+	label(heading,"正式版   v"+ProjectSettings.get_setting("application/config/version"),14,MUTED)
+	if not id_names.is_empty():
+		var row:=line(content,10)
+		var ids:=id_names.keys()
+		var options:=[]
+		for id in ids:
+			options.append(id_names[id]+"  /  "+id)
+		var choice:=picker(row,options)
+		choice.accessibility_name="已有活动"
+		button(row,"打开活动",func():open_session(ids[choice.selected],"live"))
+	scroll=mount(content,ScrollContainer.new(),true)
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroll.follow_focus=true
+	body=stack(scroll,16,true)
+	note=label(content,"保存活动后，请导出网页配置并发布到领号页。",13,MUTED)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_layout()
+	event_form(true)
 
 func claim_lock() -> bool:
 	var lock:=data_root.path_join("writer")
@@ -265,32 +299,27 @@ func save_settings():
 	settings.set_value("studio","mute",muted)
 	settings.set_value("studio","palette",palette)
 	settings.set_value("studio","low_motion",low_motion)
-	settings.set_value("studio","last",event_id if mode=="live" else Codec.DEMO)
+	settings.set_value("studio","last",event_id)
 	if settings.save(data_root.path_join("settings.cfg"))!=OK:
 		notify("偏好保存失败。活动流水独立保存",true)
 
 func storage_path(id:String,kind:String) -> String:
 	return data_root.path_join("%s/event_%s"%[kind,id])
 
-func open_session(id:String,kind:String,new_config:Dictionary={},fresh:=false):
+func open_session(id:String,kind:String,new_config:Dictionary={}):
+	if kind not in ["live","rehearsal"] or not Codec.valid_event(id) or id==Codec.DEMO:
+		return
 	var path:=storage_path(id,kind)
-	# Keep 0.2.1 demos readable on rollback. Never migrate a live pool into a demo.
-	var preset:=kind=="demo" and new_config.is_empty()
-	var run_id:=str(settings.get_value("studio","demo_run","0"))
-	if not run_id.is_valid_int(): run_id="0"
-	if preset:
-		if fresh: run_id=str(int(Time.get_unix_time_from_system()*1000000))
-		path+="_3x10_"+run_id
-	elif fresh or kind=="rehearsal":
+	if kind=="rehearsal":
 		path+="_"+str(int(Time.get_unix_time_from_system()*1000000))
 	var next = Core.new(path)
 	if not next.blocked and next.config.is_empty():
 		if kind=="live" and new_config.is_empty():
 			next._fail("未找到正式数据，请核对工作目录",true)
-		elif not next.setup(Core.demo_config() if new_config.is_empty() else new_config):
+		elif not next.setup(new_config):
 			next.blocked=true
 		elif kind!="live":
-			var people:=Codec.demo_people(1000 if preset else 100)
+			var people:=Codec.demo_people(100)
 			for p in people:
 				var data=Codec.identifiers(id,p.type,p.id)
 				p.merge(data,true)
@@ -309,9 +338,6 @@ func open_session(id:String,kind:String,new_config:Dictionary={},fresh:=false):
 			active._fail("活动目录与实际 ID 不符",true)
 		if kind=="live":
 			id_names[id]=active.config.name
-		if active.scheduled():
-			settings.set_value("studio","demo_run",run_id)
-			prize=mini(active.rounds.size(),active.config.prizes.size()-1)
 		if active.unpublished():
 			prize=int(active.rounds.back().prize)
 		save_settings()
@@ -329,11 +355,6 @@ func waiting():
 		view.black=true
 	elif active.unpublished():
 		charge()
-	elif active.scheduled():
-		var finished:bool=active.rounds.size()>=active.config.prizes.size()
-		view.title="三轮抽奖已结束" if finished else active.config.prizes[prize].name
-		view.hint="感谢参与" if finished else "本轮抽取 10 名"
-		view.footer=""
 
 func charge():
 	view.erase("codes")
@@ -343,8 +364,6 @@ func charge():
 	view.title=active.config.prizes[active.rounds.back().prize].name
 	view.hint="第 %02d 轮   ·   即将揭晓 %d 位幸运观众"%[active.rounds.size(),active.rounds.back().keys_drawn.size()]
 	view.footer=active.config.name
-	if active.scheduled():
-		view.hint="即将揭晓 10 位幸运观众"
 
 func _build_navigation():
 	var brand:=line(nav,6)
@@ -383,7 +402,7 @@ func _layout():
 	var zoom:=clampf(minf(pixels.x/1580.0,pixels.y/906.0),1.0,3.25)
 	if not is_equal_approx(get_window().content_scale_factor,zoom):
 		get_window().content_scale_factor=zoom
-	var full:=size.x>=1024 and size.y>=565
+	var full:=active!=null and size.x>=1024 and size.y>=565
 	rail.visible=full
 	rail.custom_minimum_size.x=202 if size.x<1270 else 218
 	var pad:=12 if size.x<740 else (18 if size.x<1270 else 25)
@@ -403,6 +422,9 @@ func _layout():
 		arrange.emit(_usable(),size.y)
 
 func show_section(index:int):
+	if active==null:
+		_setup_page()
+		return
 	auto_left=0
 	back_btn=null
 	next_btn=null
@@ -456,7 +478,7 @@ func show_section(index:int):
 		notify(active.error,true)
 		hint(body,"数据异常，已停止该场次的写入和开奖。"+active.error,DANGER)
 		button(body,"打开数据目录",open_data)
-		button(body,"返回演示场",open_session.bind(Codec.DEMO,"demo"))
+		button(body,"返回活动配置",_setup_page)
 		return
 	match section:
 		0: control_room()
@@ -470,10 +492,10 @@ func show_section(index:int):
 		body.create_tween().tween_property(body,"modulate:a",1.0,0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func mode_label() -> String:
-	return {"live":"正式活动","demo":"演示模式","rehearsal":"彩排模式"}[mode]
+	return {"live":"正式活动","rehearsal":"彩排模式"}[mode]
 
 func toggle_black():
-	if active.blocked:
+	if active==null or active.blocked:
 		return
 	view.black=not view.black
 	_pause_auto()
@@ -491,7 +513,7 @@ func _input(ev):
 		get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(ev):
-	if not owns_lock or not ev.pressed or ev.echo or has_pending_action or active.blocked:
+	if active==null or not owns_lock or not ev.pressed or ev.echo or has_pending_action or active.blocked:
 		return
 	if section==0 and not get_viewport().gui_get_focus_owner() is LineEdit:
 		if view.mode=="result" and single_mode and ev.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
@@ -573,7 +595,6 @@ func _preview(parent:BoxContainer):
 	var standby:=button(cues,"待机",func():waiting();show_section(0))
 	var join:=button(cues,"介绍",show_join)
 	var intro:=button(cues,"介绍奖项",_show_prize)
-	intro.visible=not active.scheduled()
 	intro.disabled=active.unpublished()
 	var spring:=mount(cues,Control.new(),true) as Control
 	spring.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -585,7 +606,7 @@ func _preview(parent:BoxContainer):
 	skip.tooltip_text="F6  直接显示本页票号"
 	if view.mode=="join": style_button(join,"subtle")
 	if view.mode=="ready":
-		style_button(standby if active.scheduled() or view.title==active.config.name else intro,"subtle")
+		style_button(standby if view.title==active.config.name else intro,"subtle")
 	var cue_icons:=[]
 	for pair in [[standby,"display"],[join,"join"],[intro,"cup"],[replay,"replay"],[skip,"next"]]:
 		var action:Button=pair[0]
@@ -671,9 +692,6 @@ func control_room():
 		ops.add_theme_constant_override("separation",6 if height<555 else (9 if height<735 else 13)))
 	_presentation_switch(ops)
 	rule(ops)
-	if active.scheduled():
-		_demo_controls(ops)
-		return
 	var op_title:=line(ops)
 	label(op_title,"本轮开奖",20,INK,true)
 	badge(op_title,"待揭晓" if active.unpublished() else "第 %02d 轮"%(active.rounds.size()+1),Color("fff0d0") if active.unpublished() else SOFT,Color("8b5610") if active.unpublished() else VIOLET)
@@ -711,46 +729,6 @@ func control_room():
 		_count_field(ops,mini(100,mini(left_slots,active.eligible_count())))
 		if active.rounds.size():
 			style_button(button(ops,"查看最近一轮",func():display_round(active.rounds.size()-1,-1,true)),"subtle")
-	if mode=="demo":
-		_new_demo(ops)
-
-func _new_demo(ops):
-	var demo:=button(ops,"全新演示场",func():
-		confirm("新建演示场","重新开始 1000 人演示，共三轮，每轮 10 名。",open_session.bind(Codec.DEMO,"demo",{},true)))
-	style_button(demo,"quiet")
-	demo.custom_minimum_size.y=33
-
-func _demo_controls(ops):
-	var n:int=active.rounds.size()
-	var pending:bool=active.unpublished()
-	var finished:bool=n==active.config.prizes.size() and not pending
-	var showing:bool=view.mode=="result"
-	var head:=line(ops)
-	var title:String="三轮抽奖" if finished else active.config.prizes[prize].name
-	if showing and not pending: title=active.config.prizes[active.rounds[selected_round].prize].name
-	label(head,title,20,INK,true)
-	badge(head,"待揭晓" if pending else ("已完成" if finished else "10 名"),SOFT,VIOLET)
-	var go:Button
-	if pending:
-		hint(ops,"结果已保存，按空格或点击下方按钮揭晓。")
-		go=button(ops,"揭晓本轮号码",reveal)
-	elif not finished:
-		if showing:
-			go=button(ops,"准备下一轮",func():waiting();show_section(0))
-		else:
-			hint(ops,"共三轮，中奖者不重复入选。")
-			go=button(ops,"抽取并保存",request_draw.bind("10"))
-			go.name="Draw"
-	else:
-		hint(ops,"可在「中奖记录」中回看任意一轮。")
-	if go:
-		style_button(go,"draw")
-		action_arrow(go)
-		go.custom_minimum_size.y=52
-		go.add_theme_font_size_override("font_size",18)
-	if n>0 and not pending and (not showing or selected_round!=n-1):
-		style_button(button(ops,"查看最近一轮",display_round.bind(n-1,-1,true)),"subtle")
-	_new_demo(ops)
 
 func _presentation_switch(ops):
 	label(ops,"号码展示",15,MUTED)
@@ -839,7 +817,7 @@ func request_draw(text:String):
 		return
 	var n:=int(text)
 	var title:String=active.config.prizes[prize].name
-	if not active.scheduled(): title+=" · 第 %d 轮"%(active.rounds.size()+1)
+	title+=" · 第 %d 轮"%(active.rounds.size()+1)
 	confirm("确认抽取  /  "+mode_label(),"%s\n从 %d 人中抽取 %d 人。保存后不能重抽。"%[title,active.eligible_count(),n],func():
 		if active.draw(prize,n):
 			charge()
@@ -853,7 +831,6 @@ func reveal():
 		notify("大屏处于黑屏，请先恢复画面",true)
 		return
 	if active.publish():
-		if active.scheduled(): prize=mini(active.rounds.size(),active.config.prizes.size()-1)
 		display_round(active.rounds.size()-1,-1)
 	else:
 		notify(active.error,true)
@@ -868,7 +845,7 @@ func display_round(index:int,at:int,skip:=false):
 	_public_numbers()
 	view.mode="result"
 	view.title=active.config.prizes[r.prize].name
-	if not active.scheduled(): view.title+="   /   第 %02d 轮"%(index+1)
+	view.title+="   /   第 %02d 轮"%(index+1)
 	view.erase("item_t")
 	view.t=Time.get_ticks_msec()*0.001
 	view.skip=skip or low_motion
@@ -998,8 +975,8 @@ func events():
 	var panel:=card(body)
 	label(panel,"切换活动",19)
 	var switcher:=adaptive(panel,790)
-	var ids := [Codec.DEMO]
-	var names := ["演示场  ·  虚拟数据"]
+	var ids := []
+	var names := []
 	for id in id_names:
 		ids.append(id)
 		names.append(id_names[id]+"  /  "+id)
@@ -1010,12 +987,12 @@ func events():
 		row.custom_minimum_size.x=0 if switcher.vertical else (396 if mode=="live" else 177))
 	button(row,"打开活动",func():
 		var id=ids[select.selected]
-		open_session(id,"demo" if id==Codec.DEMO else "live"))
+		open_session(id,"live"))
 	button(row,"创建活动",func():event_form(true),true)
 	if mode=="live":
 		button(row,"独立彩排",func():open_session(event_id,"rehearsal",active.config))
 		button(row,"导出网页配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
-	hint(panel,"演示与彩排均用虚拟身份。正式场次本机保存，锁定后不可修改。网页配置需另行发布到 GitHub Pages。")
+	hint(panel,"导出后将 events.json 放入网页的 config 目录并发布。独立彩排不影响正式名单和开奖结果。")
 	if mode=="live" and not active.locked():
 		event_form(false,panel)
 	else:
@@ -1032,20 +1009,20 @@ func event_form(fresh:bool,panel=null):
 		clear(body)
 		panel=card(body)
 	var cfg:Dictionary=Core.event_template() if fresh else active.config.duplicate(true)
-	var today:=Time.get_date_string_from_system()
+	var today:=Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system())+28800)
 	if fresh:
 		cfg.id="GALA-"+today.replace("-","")+"-"+str(Time.get_unix_time_from_system()).left(10).right(5)
 		cfg.name=""
 		cfg.start=today+" 17:00:00"
 		cfg.end=today+" 20:00:00"
-		cfg.prizes=Core.default_round_prizes()
 	label(panel,"创建正式活动" if fresh else "编辑当前活动",20)
 	var namebox:=form_row(panel,"活动名称",cfg.name,"例如  校园迎新晚会")
 	var idbox:=form_row(panel,"活动 ID",cfg.id)
 	idbox.editable=fresh
 	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…")
-	var start:=form_row(panel,"开始时间",cfg.start)
-	var end:=form_row(panel,"截止时间",cfg.end)
+	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则票根印领票日期")
+	var start:=form_row(panel,"报名开始",cfg.start)
+	var end:=form_row(panel,"报名截止",cfg.end)
 	hint(panel,"时间统一使用北京时间。每行填写一个奖项，格式为「名称 | 总名额 | 每轮人数」，省略每轮人数时默认为 10。")
 	var box:=TextEdit.new()
 	muted_box(box)
@@ -1058,6 +1035,7 @@ func event_form(fresh:bool,panel=null):
 		cfg.id=idbox.text.strip_edges().to_upper()
 		cfg.name=namebox.text.strip_edges()
 		cfg.form_url=url.text.strip_edges()
+		cfg.event_date=datebox.text.strip_edges()
 		cfg.start=Codec.time_text(start.text)
 		cfg.end=Codec.time_text(end.text)
 		cfg.erase("min_year")
@@ -1087,7 +1065,7 @@ func event_form(fresh:bool,panel=null):
 			show_section(1)
 		else:
 			notify(active.error,true),true)
-	button(row,"取消",show_section.bind(1))
+	if active!=null: button(row,"取消",show_section.bind(1))
 
 func write_config(path:String):
 	var list:=[]
@@ -1121,20 +1099,6 @@ func imports():
 		hint(box,"当前名单已经锁定，共 %d 人。已抽中的学工号不会进入后续抽奖池。"%active.pool.size())
 		hint(box,"名单指纹  "+active.fingerprint)
 		button(box,"前往开奖控制",show_section.bind(0),true)
-		if mode!="live":
-			button(box,"用样例 CSV 练习导入",func():
-				var trial:=Core.new(data_root.path_join("demo/import_"+str(int(Time.get_unix_time_from_system()*1000000))))
-				var sample:=Core.demo_config()
-				sample.erase("demo_schedule")
-				sample.prizes=[{"name":"CSV 练习","total":100,"batch":10}]
-				if trial.setup(sample):
-					active=trial
-					_load_intro()
-					event_id=Codec.DEMO
-					mode="demo"
-					prize=0
-					waiting()
-					show_section(2))
 		return
 	hint(box,"请先关闭问卷并导出 CSV。观众只填写凭证，提交时间使用平台自带列。若没有时间列，无法校验报名截止时间。")
 	button(box,"选择 CSV 文件",func():choose(false,"*.csv ; UTF-8 CSV",inspect_file),true)
@@ -1217,7 +1181,7 @@ func history():
 		var r=active.rounds[i]
 		var h:=adaptive(panel,712)
 		var title:String=active.config.prizes[r.prize].name
-		if not active.scheduled(): title="第 %02d 轮   "%(i+1)+title
+		title="第 %02d 轮   "%(i+1)+title
 		wrap_label(h,"%s    ·    %d 人"%[title,r.keys_drawn.size()],17,INK)
 		label(h,r.ts+"  UTC",14,MUTED)
 		if r.published:

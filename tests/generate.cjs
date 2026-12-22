@@ -2,7 +2,7 @@
 const fs=require("node:fs");
 const assert=require("node:assert/strict");
 const {issue,events,status}=require("../web/credential.js");
-const e=require("../web/config/events.json").events.find(e=>e.id==="STUDIO-DEMO")||{id:"STUDIO-DEMO"};
+const e={id:"STUDIO-DEMO"};
 const csv=s=>'"'+s.replaceAll('"','""')+'"';
 const str=JSON.stringify;
 const time="2026-12-31 18:30:00";
@@ -18,7 +18,7 @@ const date=1798713000000;
  const alt=await issue({...e,id:"TEST-001"},{id:"2023047114",name:"测试乙"},date+9000);
  assert.equal(alt.key,sample.key);
  await assert.rejects(issue(e,{name:"某",id:"20230001"}));
- const sampleEvent={...e,form_url:"https://example.org/form",start:"2026-12-30 18:00:00",end:"2026-12-31 19:00:00",status:"open"};
+ const sampleEvent={id:"TEST-001",name:"测试活动",form_url:"https://example.org/form",start:"2026-12-30 18:00:00",end:"2026-12-31 19:00:00",status:"open"};
  const rows=events({v:1,events:[sampleEvent,{...sampleEvent,id:"TEST-002",start:"2026-12-31 17:00:00"}]});
  assert.equal(rows[0].id,"TEST-002");
  assert.equal(status(rows[0],Date.parse("2026-12-31T19:00:00+08:00")),"开放报名");

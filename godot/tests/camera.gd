@@ -38,10 +38,13 @@ func run():
 		return
 	main = load("res://ui/main.tscn").instantiate()
 	root.add_child(main)
+	main.mode="live"
+	main.event_id=Codec.DEMO
 	main.active = Core.new("user://camera-test")
 	var entry = Codec.demo_people(1)[0]
 	var model = main.active
-	expect(model.setup(Core.event_template()) and model.lock_pool([entry],"synthetic") and model.draw(0,1),"test round")
+	expect(model.setup(event_template()) and model.lock_pool([entry],"synthetic") and model.draw(0,1),"test round")
+	main.waiting()
 	main.show_section(4)
 	cam = main.body.get_child(0).get_child(0).get_child(1)
 	cam.ticket.connect(func(v):received.append(v))
@@ -93,3 +96,7 @@ func run():
 	expect(cam.process.is_empty() and not cam.scanning,"leave section")
 	print("CAMERA PASS " if failures==0 else "CAMERA FAIL ",checks," checks, failures ",failures)
 	quit(1 if failures else 0)
+
+static func event_template() -> Dictionary:
+	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+

@@ -77,5 +77,5 @@ static func participant(c: Dictionary) -> Dictionary:
 static func demo_people(n := 1000) -> Array:
 	var list := []
 	for i in n:
-		list.append(participant({"name":"演示嘉宾 %03d"%(i+1),"id":"2025%06d"%(i+1),"event":DEMO,"type":"campus"}))
+		list.append(participant({"name":"彩排嘉宾 %03d"%(i+1),"id":"2025%06d"%(i+1),"event":DEMO,"type":"campus"}))
 	return list

@@ -1,36 +1,52 @@
 "use strict";
 const el=id=>document.getElementById(id);
 const local=location.protocol==="file:";
-const DEMO="STUDIO-DEMO";
-let list=[],ticket=null,busy=false;
+let list=[],ticket=null,busy=false,copied=false;
 const current=()=>list[el("event").selectedIndex];
-const demo=()=>current()?.id===DEMO;
-
-async function load() {
-  try {
-    const config=local ? {v:1,events:[{id:DEMO,name:"星愿之夜 · 演示场",status:"open",start:"2020-01-01 00:00:00",end:"2099-12-31 23:59:59",form_url:""}]} :
-      await (await fetch("./config/events.json",{cache:"no-store"})).json();
-    list=Lottery.events(config);
-    if(!list.length) throw Error("暂无活动。");
-    const id=new URLSearchParams(location.search).get("event");
-    const selected=id?list.find(e=>e.id===id):list.find(e=>Lottery.status(e)==="开放报名")||list[0];
-    if(!selected) throw Error("此活动不存在，请重新扫描本场二维码。");
-    el("event").replaceChildren(...list.map(e=>new Option(e.name,e.id)));
-    el("event").value=selected.id;
-    el("event").disabled=false;
-    refresh();
-    setInterval(refresh,10000);
-  } catch(e) {
-    el("event").replaceChildren(new Option("活动不可用",""));
-    el("err").textContent="无法载入活动，请刷新页面或联系工作人员。"+e.message;
-  }
+function unavailable(message){
+  list=[];
+  el("event").disabled=el("issue").disabled=true;
+  el("fields").hidden=true;
+  el("notice").hidden=false;
+  el("notice").textContent=message;
 }
-function refresh() {
+function configure(config){
+  list=Lottery.events(config);
+  if(!list.length)return unavailable("暂无开放活动，请等待主办方通知。");
+  const id=new URLSearchParams(location.search).get("event");
+  const selected=id!==null?list.find(e=>e.id===id):list.find(e=>Lottery.status(e)==="开放报名")||list[0];
+  if(!selected)return unavailable("找不到本场活动，请重新扫描主办方提供的二维码。");
+  el("event").replaceChildren(...list.map(e=>new Option(e.name,e.id)));
+  el("event").value=selected.id;
+  el("event").disabled=el("fields").hidden=false;
+  el("local").hidden=el("notice").hidden=true;
+  refresh();
+  setInterval(refresh,10000);
+}
+async function load(){
+  if(local){
+    unavailable("本地打开时，请先载入活动配置。");
+    el("local").hidden=false;
+    el("config").onchange=async ev=>{
+      const file=ev.target.files[0];
+      if(!file)return;
+      try{configure(JSON.parse(await file.text()))}
+      catch{unavailable("配置无效，请重新选择工作台导出的文件。")}
+      ev.target.value="";
+    };
+    return;
+  }
+  try{
+    const response=await fetch("./config/events.json",{cache:"no-store"});
+    if(!response.ok)throw Error();
+    configure(await response.json());
+  }catch{unavailable("暂时无法载入活动，请刷新页面或联系主办方。")}
+}
+function refresh(){
   const e=current();
-  if(!e) return;
-  const state=Lottery.status(e);
-  el("state").textContent=demo()?"演示专用，请填写虚构信息。":state+"  ·  "+e.end.slice(0,16)+" 截止（北京时间）";
-  el("edition").textContent=demo()?"DEMO   /   演示场":"CAMPUS   /   LUCKY TICKET";
+  if(!e)return;
+  const state=Lottery.status(e),soon=state==="尚未开始";
+  el("state").textContent=state+"  ·  "+(soon?e.start:e.end).slice(0,16)+(soon?" 开始":" 截止")+"（北京时间）";
   el("issue").disabled=busy||state!=="开放报名";
 }
 el("event").onchange=()=>{el("verified").checked=false;refresh()};
@@ -122,7 +138,7 @@ function detach(){
     el("tear").hidden=true;
     el("actions").hidden=false;
     say("票根已撕下，可以保存。"+el("next").textContent);
-    focusOn("save");
+    focusOn("copy");
   });
 }
 el("pull").onclick=el("tear").onclick=detach;
@@ -150,20 +166,20 @@ el("form").onsubmit=async ev=>{
     el("person").textContent=d.name+" · "+d.id.slice(0,4)+"****"+d.id.slice(-2);
     el("json").value=JSON.stringify(d);
     const img=el("ticketArt");
-    img.src=TicketArt.print(e,ticket,demo(),code);
+    img.src=TicketArt.print(e,ticket,code);
     if(img.decode)await img.decode();
-    el("manual").hidden=demo();
-    if(!demo())el("manual").href=e.form_url;
-    el("next").textContent=demo()?"演示场 · 可下载模拟问卷，在工作台练习导入。":"还差一步，请将凭证粘贴到问卷并提交。";
-    el("go").textContent=demo()?"下载模拟问卷 CSV":"复制凭证并前往问卷 →";
-    el("saveState").textContent=demo()?"也可长按票根保存，或直接截图。":"请先保存或截图，再提交报名问卷。";
-    el("copyState").textContent=code?"":"二维码未生成，兑奖时可手动查号。";
+    if(Lottery.status(e)!=="开放报名")throw Error("报名已截止，请联系工作人员。");
+    el("manual").href=e.form_url;
+    el("saveState").textContent=code?"请保存票根或截图，兑奖时出示。":"二维码未生成，请保存票根，兑奖时可手动查号。";
     document.activeElement?.blur();
     window.scrollTo(0,0);
-    phaseTo("retract","PRINT");
-    step(320,showTicket);
+    el("start").hidden=true;
+    phaseTo("arriving","READY");
+    step(420,showTicket);
   }catch(err){
     ticket=null;
+    el("json").value="";
+    el("ticketArt").removeAttribute("src");
     el("err").textContent=err.message||"打印失败，请重试。";
   }finally{
     busy=false;
@@ -174,6 +190,11 @@ el("form").onsubmit=async ev=>{
 el("back").onclick=()=>{
   clearTimeout(timer);
   ticket=null;
+  copied=false;
+  el("actions").classList.remove("copied");
+  el("copyLabel").textContent="复制凭证";
+  el("go").textContent="复制并前往问卷 →";
+  el("next").hidden=el("go").hidden=false;
   el("verified").checked=false;
   el("actions").hidden=el("result").hidden=el("fallback").hidden=true;
   el("start").hidden=false;
@@ -185,20 +206,36 @@ el("back").onclick=()=>{
   refresh();window.scrollTo(0,0);
   focusOn("name");
 };
-async function copy(go) {
-  const e=current();
-  const payload=el("json").value;
+function openForm(){
+  if(Lottery.status(current())==="开放报名")return true;
+  el("copyState").textContent="报名已截止，请联系工作人员。";
+  return false;
+}
+el("manual").onclick=openForm;
+async function copy(go){
+  const issued=ticket;
+  if(!issued||phase!=="free"||(go&&!openForm()))return;
   try{
-    await navigator.clipboard.writeText(payload);
-    if(el("json").value!==payload) return;
-    el("copyState").textContent="已复制。请在问卷中粘贴完整凭证并提交。";
-    if(demo()) el("copyState").textContent="已复制模拟凭证。";
-    if(go) location.href=e.form_url;
+    await navigator.clipboard.writeText(el("json").value);
+    if(ticket!==issued)return;
+    copied=true;
+    el("actions").classList.add("copied");
+    el("fallback").hidden=el("next").hidden=true;
+    el("go").hidden=false;
+    el("copyLabel").textContent="再次复制凭证";
+    el("copyState").textContent="已复制完整凭证，请在问卷中粘贴并提交。";
+    el("go").textContent="前往问卷登记 →";
+    if(go&&openForm())location.assign(current().form_url);
   }catch{
-    if(el("json").value!==payload)return;
+    if(ticket!==issued)return;
+    copied=false;
+    el("actions").classList.remove("copied");
+    el("copyLabel").textContent="重新复制凭证";
+    el("next").hidden=el("go").hidden=true;
     el("fallback").hidden=false;
-    el("copyState").textContent="无法自动复制，请手动复制下方凭证。";
+    el("copyState").textContent="浏览器未允许自动复制，请手动复制。";
     el("json").focus();el("json").select();
+    el("fallback").scrollIntoView({block:"nearest"});
   }
 }
 function download(url,name) {
@@ -206,13 +243,8 @@ function download(url,name) {
   document.body.append(a);a.click();a.remove();
 }
 el("go").onclick=()=>{
-  if(Lottery.status(current())!=="开放报名"){
-    el("copyState").textContent="报名已截止，请联系工作人员。";return;
-  }
-  if(!demo()) return copy(true);
-  const csv='\uFEFF提交答卷时间,抽奖凭证\r\n2026-12-31 18:00:00,"'+el("json").value.replaceAll('"','""')+'"\r\n';
-  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  download(url,"rehearsal.csv");setTimeout(()=>URL.revokeObjectURL(url),15000);
+  if(!copied)return copy(true);
+  if(openForm())el("manual").click();
 };
 el("copy").onclick=()=>copy(false);
 el("save").onclick=()=>{

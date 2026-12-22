@@ -2,9 +2,9 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>报名入口制码 · LotteryStudio</title>
 <link rel="stylesheet" href="style.css"><script src="vendor/qrcode.js"></script>
-</head><body><main><header><b>✦ LotteryStudio</b><span>入口制码</span></header>
+</head><body><main><header><b>✦ LotteryStudio</b><span>入口制码 · 0.3.0</span></header>
 <form id="make" class="paper">
-<h2>生成大屏报名码</h2>
+<h2>生成扫码领号入口</h2>
 <p>输入已发布的网页地址和活动 ID。下载后，在工作台「大屏与备份 → 参与介绍 → 扫码领号」载入 PNG。</p>
 <label for="url">领号网页地址</label><input id="url" type="text" placeholder="https://组织名.github.io/LotteryStudio/" required>
 <label for="eid">活动 ID（留空使用默认活动）</label><input type="text" id="eid" placeholder="GALA-…">
@@ -19,7 +19,7 @@ $("make").onsubmit=ev=>{
   ev.preventDefault();
   try{
     const url=new URL($("url").value), id=$("eid").value.trim().toUpperCase();
-    if(url.protocol!=="https:"||url.username||url.password||(id&&!/^[A-Z0-9][A-Z0-9_-]{2,47}$/.test(id))) throw Error();
+    if(url.protocol!=="https:"||url.username||url.password||id==="STUDIO-DEMO"||(id&&!/^[A-Z0-9][A-Z0-9_-]{2,47}$/.test(id))) throw Error();
     url.hash="";url.search="";if(id)url.searchParams.set("event",id);
     const code=qrcode(0,"M");code.addData(url.href);code.make();
     const canvas=$("qr"),n=code.getModuleCount();

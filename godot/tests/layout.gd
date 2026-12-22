@@ -71,6 +71,10 @@ func run():
 	root.add_child(surface)
 	root.size_changed.connect(func(): surface.size=Vector2i(root.get_visible_rect().size))
 	surface.add_child(main)
+	check(main.active==null and not main.rail.visible,"clean start")
+	var initial:=event_template()
+	initial.id="TRIAL-000"
+	main.open_session(initial.id,"rehearsal",initial)
 	surface.notify_mouse_entered()
 	main.muted=true
 	await settle()
@@ -103,7 +107,10 @@ func run():
 				clean=false
 				printerr("icon ",id," @ ",dim)
 		check(clean,"IconPark SVG raster at native size "+id)
-	main.open_session("STUDIO-DEMO","rehearsal",main.Core.event_template(),true)
+	main.id_names["TRIAL-001"]="测试活动"
+	var trial:=event_template()
+	trial.id="TRIAL-001"
+	main.open_session(trial.id,"rehearsal",trial)
 	await settle()
 	check(DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE),"Windows supports native file dialogs")
 	for save in [false,true]:
@@ -221,3 +228,7 @@ func run():
 				fit("CSV")
 	print("LAYOUT ",count," checks, failures ",failures)
 	quit(1 if failures else 0)
+
+static func event_template() -> Dictionary:
+	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+

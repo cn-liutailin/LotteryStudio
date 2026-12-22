@@ -6,7 +6,7 @@ func _init():
 	for n in [1000,10000]:
 		var path="user://capacity_"+str(Time.get_ticks_usec())
 		var s=Core.new(path)
-		var cfg=Core.event_template()
+		var cfg=event_template()
 		cfg.prizes[0].total=n
 		assert(s.setup(cfg))
 		var f=FileAccess.open(path+"/in.csv",FileAccess.WRITE)
@@ -31,3 +31,7 @@ func _init():
 			DirAccess.remove_absolute(path+"/"+file)
 		DirAccess.remove_absolute(path)
 	quit()
+
+static func event_template() -> Dictionary:
+	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+

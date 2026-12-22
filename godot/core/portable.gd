@@ -1,7 +1,7 @@
 extends RefCounted
 ## Only operator data travels with the program. Never copy the old process
 ## lock, log files, renderer cache or unrelated files in the Godot profile.
-const FOLDERS := ["live","demo","rehearsal"]
+const FOLDERS := ["live","rehearsal"]
 const RECORDS := [".json",".json.bak",".json.tmp"]
 
 static func root() -> String:

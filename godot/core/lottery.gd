@@ -17,24 +17,17 @@ static func default_round_prizes() -> Array:
 		prizes.append({"name":title,"total":10,"batch":10})
 	return prizes
 
-static func demo_config() -> Dictionary:
-	var cfg:=event_template()
-	cfg["demo_schedule"]=true
-	cfg.prizes=default_round_prizes()
-	return cfg
-
-func scheduled() -> bool:
-	return config.get("id","")==Codec.DEMO and config.get("demo_schedule",false)
-
 static func event_template() -> Dictionary:
-	return {"id":Codec.DEMO,"name":"星愿之夜 · 演示场","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+	return {"id":"","name":"","start":"","end":"","form_url":"","event_date":"","prizes":default_round_prizes()}
 
 static func check_config(cfg: Dictionary) -> String:
 	if not Codec.valid_event(cfg.id) or cfg.name.strip_edges().is_empty() or cfg.name.length() > 36:
 		return "活动名限 1–36 字，ID 限 3–48 位大写字母、数字、横线或下划线，首位为字母或数字"
 	if not Codec.date_valid(cfg.start) or not Codec.date_valid(cfg.end) or cfg.start >= cfg.end:
 		return "请检查起止时间，格式为 YYYY-MM-DD HH:MM:SS"
-	if cfg.id != Codec.DEMO and not Codec.matches(cfg.form_url,"^https://[^ /?#]+/[^ ]*$"):
+	if cfg.get("event_date","")!="" and not Codec.date_valid(cfg.event_date+" 00:00:00"):
+		return "请检查活动日期，格式为 YYYY-MM-DD，也可留空"
+	if not Codec.matches(cfg.form_url,"^https://[^ /?#]+/[^ ]*$"):
 		return "请填写完整的 HTTPS 问卷链接"
 	var names := {}
 	if cfg.prizes.is_empty():
@@ -145,8 +138,6 @@ func draw(index: int, count: int) -> bool:
 		return false
 	if unpublished() or not locked() or index < 0 or index >= config.prizes.size():
 		return _fail("请先锁定名单并公布上一轮结果")
-	if scheduled() and (index!=rounds.size() or count!=10):
-		return _fail("演示场按顺序开奖，每轮固定抽取 10 名")
 	if count < 1 or count > 100 or count > slots(index) or count > eligible_count():
 		return _fail("人数须在 1–100 之间，且不得超过剩余名额或候选人数")
 	var candidates := []

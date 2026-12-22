@@ -24,7 +24,7 @@ func _init():
 	expect(C.time_text("2026/1/9 7:08")=="2026-01-09 07:08:00","time normalization")
 	expect(C.time_text("2026-12-31T12:59:00+08:00")=="2026-12-31 12:59:00","ISO")
 	var s=Core.new(work)
-	expect(s.setup(Core.event_template()),"setup")
+	expect(s.setup(event_template()),"setup")
 	expect(not s.draw(0,1),"block before lock")
 	# One campus number may only enter once, also across old LS1 formats.
 	var mixed=Importer.new()
@@ -40,7 +40,7 @@ func _init():
 	expect(merged.people.size()==1 and merged.duplicates==2 and merged.people[0].ticket==legacy[0].ticket,"one ID, first valid ticket")
 	expect(not s.lock_pool(legacy,"duplicate"),"refuse duplicate campus ID at lock")
 	var old=Core.new(work+"_old")
-	expect(old.setup(Core.event_template()) and old.lock_pool([legacy[1]],"old") and old.draw(0,1) and old.publish() and old.find(legacy[1].qr)==[legacy[1].key],"legacy QR")
+	expect(old.setup(event_template()) and old.lock_pool([legacy[1]],"old") and old.draw(0,1) and old.publish() and old.find(legacy[1].qr)==[legacy[1].key],"legacy QR")
 	mixed.rows[2][1]=mixed.rows[2][1].replace("样例甲","样例乙")
 	var conflict=mixed.process(s.config,1,0)
 	expect(conflict.conflicts==1 and conflict.people.is_empty() and conflict.rejected.size()==3,"cross-format names conflict")
@@ -91,3 +91,7 @@ func _init():
 	DirAccess.remove_absolute(work)
 	print("Checks: ",checks,", failures: ",failures)
 	quit(1 if failures else 0)
+
+static func event_template() -> Dictionary:
+	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+

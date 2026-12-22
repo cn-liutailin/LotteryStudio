@@ -1,13 +1,4 @@
 {
   "v": 1,
-  "events": [
-    {
-      "id": "STUDIO-DEMO",
-      "name": "星愿之夜 · 演示场",
-      "status": "open",
-      "start": "2020-01-01 00:00:00",
-      "end": "2099-12-31 23:59:59",
-      "form_url": ""
-    }
-  ]
+  "events": []
 }

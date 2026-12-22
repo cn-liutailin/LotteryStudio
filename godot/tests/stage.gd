@@ -20,22 +20,46 @@ func run():
 	var main=load("res://ui/main.tscn").instantiate()
 	root.add_child(main)
 	main.muted=true
-	check(main.active.pool.size()==1000 and main.active.eligible_count()==1000,"default pool 1000")
-	check(main.active.scheduled() and main.active.config.prizes.size()==3,"fixed demo only")
-	check(not main.active.draw(1,10) and not main.active.draw(0,9),"no out of order or partial rounds")
+	check(main.active==null and main.mode=="setup","empty workbench")
+	var fields=main.body.find_children("*","LineEdit",true,false)
+	check(fields.size()==6 and fields[0].text=="" and fields[2].text=="","no fabricated event")
+	var cfg:=event_template()
+	cfg.id="GALA-TEST"
+	cfg.name="校园星光音乐节"
+	cfg.event_date="2026-12-31"
+	var values:=[cfg.name,cfg.id,cfg.form_url,cfg.event_date,cfg.start,cfg.end]
+	for i in values.size(): fields[i].text=values[i]
+	var save=main.body.find_children("*","Button",true,false)[0]
+	check(save.text=="保存活动","create event button")
+	fields[3].text="31/12/2026"
+	save.pressed.emit()
+	check(main.active==null and main.note.text.contains("活动日期"),"invalid event date blocked")
+	fields[3].text=cfg.event_date
+	save.pressed.emit()
+	check(main.active!=null and main.mode=="live" and main.section==1,"create through form")
+	check(main.active.config.prizes==main.Core.default_round_prizes(),"three rounds by default")
+	main.write_config(base.path_join("events.json"))
+	var exported=JSON.parse_string(FileAccess.get_file_as_string(base.path_join("events.json")))
+	check(exported.events.size()==1 and exported.events[0].event_date==cfg.event_date and not exported.events[0].has("prizes"),"only public config exported")
+	var people=main.Codec.demo_people(1000)
+	for person in people:
+		person.merge(main.Codec.identifiers(cfg.id,person.type,person.id),true)
+		person.display=person.ticket
+	check(main.active.lock_pool(people,"synthetic"),"test pool")
+	main.show_section(0)
 	var titles:=["第一轮抽奖","第二轮抽奖","第三轮抽奖"]
 	for i in 3:
-		check(main.prize==i and main.view.title==titles[i],"next idle title")
+		main.prize=i
 		check(main.active.draw(i,10),"draw demo ten")
 		main.charge()
 		check(not main.view.has("codes") and main.view.mode=="charge","charge hides previous results")
 		if i==1:
-			main.open_session("STUDIO-DEMO","demo")
+			main.open_session(cfg.id,"live")
 			check(main.active.unpublished() and main.prize==1 and main.view.mode=="charge","resume after restart")
 		main.reveal()
 		var all_codes=main.view.codes.duplicate()
 		var revision=main.active.storage.revision
-		check(main.view.title==titles[i] and all_codes.size()==10,"ten visible after reveal")
+		check(main.view.title.begins_with(titles[i]) and all_codes.size()==10,"ten visible after reveal")
 		main._set_single(true)
 		check(main.view.codes==[all_codes[0]] and main.view.total==10,"only first public code")
 		main._step_number(1)
@@ -59,18 +83,16 @@ func run():
 	check(main.active.eligible_count()==970 and main.active.winners.size()==30,"30 unique winners")
 	check(not main.active.draw(2,10) and not main.active.draw(3,10),"no fourth round")
 	main._set_single(true)
-	main.open_session("STUDIO-DEMO","demo")
-	check(main.active.rounds.size()==3 and main.view.title=="三轮抽奖已结束","complete on reload")
+	main.open_session(cfg.id,"live")
+	check(main.active.rounds.size()==3 and main.view.title==cfg.name,"complete on reload")
 	main.display_round(0,-1,true)
-	check(main.view.codes.size()==1 and main.view.title==titles[0],"review a prior round")
+	check(main.view.codes.size()==1 and main.view.title.begins_with(titles[0]),"review a prior round")
 	var prefs:=ConfigFile.new()
 	check(prefs.load("user://settings.cfg")==OK and prefs.get_value("studio","single_mode",false),"mode saved to disk")
 	main._set_single(false)
-	main.open_session("STUDIO-DEMO","demo",{},true)
-	check(main.active.pool.size()==1000 and main.active.rounds.is_empty(),"fresh demo")
-	main.open_session("STUDIO-DEMO","demo")
-	check(main.active.rounds.is_empty(),"reopen latest demo")
-	main.open_session("STUDIO-DEMO","rehearsal",main.Core.event_template(),true)
+	var trial:=event_template()
+	trial.id="TRIAL-001"
+	main.open_session(trial.id,"rehearsal",trial)
 	var stage=load("res://ui/stage.gd").new()
 	root.add_child(stage)
 	stage.view=main.view
@@ -181,3 +203,7 @@ func run():
 	check(main.Portable.prepare(dest,origin).is_empty() and FileAccess.get_file_as_string(dest.path_join("settings.cfg"))=="carried","do not overwrite carried data")
 	print("STAGE ",count," checks, failures ",failures)
 	quit(1 if failures else 0)
+
+static func event_template() -> Dictionary:
+	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+

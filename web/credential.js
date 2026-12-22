@@ -38,11 +38,11 @@ const Lottery = (() => {
   function events(config) {
     if(config.v!==1 || !Array.isArray(config.events)) throw Error("活动配置版本不匹配。");
     const seen=new Set();
-    const list=config.events.filter(e=>e.status!=="draft");
+    const list=config.events.filter(e=>e.status!=="draft" && e.id!=="STUDIO-DEMO");
     for (const e of list) {
       if(!/^[A-Z0-9][A-Z0-9_-]{2,47}$/.test(e.id) || seen.has(e.id) || typeof e.name!=="string" ||
          !e.name.trim() ||
-         !(period(e.start)<period(e.end)) || (e.id!=="STUDIO-DEMO" && new URL(e.form_url).protocol!=="https:"))
+         !(period(e.start)<period(e.end)) || new URL(e.form_url).protocol!=="https:")
         throw Error("活动配置不完整，请联系工作人员。");
       seen.add(e.id);
     }

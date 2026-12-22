@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#132343">
 <meta name="referrer" content="no-referrer">
 <title>LotteryStudio · 纪念票根</title>
-<link rel="stylesheet" href="press.css">
+<link rel="stylesheet" href="press.css?v=0.3.0">
 <script defer src="vendor/qrcode.js"></script>
-<script defer src="credential.js"></script>
-<script defer src="ticket.js"></script>
-<script defer src="app.js"></script>
+<script defer src="credential.js?v=0.3.0"></script>
+<script defer src="ticket.js?v=0.3.0"></script>
+<script defer src="app.js?v=0.3.0"></script>
 </head>
 <body data-phase="form">
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -34,9 +34,11 @@
       <form id="form">
         <div class="hero">
           <canvas id="scene" width="1080" height="354" aria-hidden="true"></canvas>
-          <div><span id="edition">CAMPUS GALA</span><h1>领取幸运号码</h1><p>打印一张专属纪念票根</p></div>
+          <div><span id="edition">CAMPUS  /  SOUVENIR</span><h1>领取纪念票根</h1><p>领票后，复制凭证并登记</p></div>
         </div>
-        <div class="fields">
+        <div id="notice" role="status">正在读取活动信息…</div>
+        <div id="local" hidden><label for="config">选择工作台导出的 events.json</label><input type="file" id="config" accept=".json,application/json"></div>
+        <div class="fields" id="fields" hidden>
           <label for="event">选择活动</label>
           <div class="picker"><select id="event" required disabled aria-describedby="state"><option value="">正在加载…</option></select></div>
           <div id="state" role="status"></div>
@@ -51,7 +53,7 @@
           </button>
           <p class="help">凭证含姓名和完整学工号，仅限粘贴至主办方问卷。</p>
         </div>
-        <div class="serial" aria-hidden="true"><b>LS</b><i></i> CAMPUS EDITION</div>
+        <div class="serial" aria-hidden="true"><b>LS</b><i></i> LOTTERYSTUDIO  0.3.0</div>
       </form>
     </section>
     <section id="result" hidden aria-label="纪念票根">
@@ -70,21 +72,23 @@
     </button>
   </div>
   <div class="actions" hidden id="actions">
-    <button id="save" class="primary" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>保存纪念票根
+    <button class="primary" id="copy" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
+      <span id="copyLabel">复制凭证</span>
     </button>
-    <p id="saveState" role="status">也可长按票根保存，或直接截图。</p>
-    <div class="register">
-      <p id="next"></p>
-      <button id="go" type="button">复制凭证并前往问卷 →</button>
-      <div class="links"><button id="copy" type="button">单独复制凭证</button><button id="back" type="button">返回修改信息</button></div>
-      <p id="copyState" role="status"></p>
-      <div id="fallback" hidden>
-        <label for="json">请长按全选并复制下方完整内容</label>
-        <textarea id="json" readonly rows="5" spellcheck="false"></textarea>
-        <a id="manual" rel="noreferrer">复制后打开问卷 →</a>
-      </div>
+    <p id="copyState" role="status"></p>
+    <p id="next">请将完整凭证粘贴到问卷并提交。</p>
+    <div id="fallback" hidden>
+      <label for="json">请长按全选并复制下方完整凭证</label>
+      <textarea id="json" readonly rows="5" spellcheck="false"></textarea>
+      <a id="manual" target="_blank" rel="noreferrer">手动复制后打开问卷 →</a>
     </div>
+    <div class="tools">
+      <button id="save" type="button">保存票根</button>
+      <button id="go" type="button">复制并前往问卷 →</button>
+    </div>
+    <p id="saveState" role="status"></p>
+    <button id="back" type="button">返回修改信息</button>
   </div>
   <div class="sr" id="announce" role="status" aria-live="polite"></div>
 </main>
