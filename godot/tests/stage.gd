@@ -106,15 +106,15 @@ func run():
 	stage.set_process(false)
 	stage.size=Vector2(1280,720)
 	stage.sync_frame(0)
-	# Width, font size and slot pitch must not depend on the winning strings.
-	for space in [Vector2(174,1220),Vector2(63,380),Vector2(21,164)]:
-		var layout:Vector2=stage._ticket_grid(space.x,space.y)
-		check(layout.x*9<=space.y*stage.sc+0.01 and layout.y<=space.x*stage.sc,"ticket fits available area")
-		var fits:=true
-		for glyph in main.Codec.ABC+"-":
-			var width:float=stage.font.get_char_size(glyph.unicode_at(0),int(layout.y)).x
-			if width>layout.x+0.5: fits=false
-		check(fits,"each glyph fits one slot")
+	var face:Font=stage.ticket_font
+	print("Ticket font: ",face.get_font_name()," / ",face.get_font_style_name())
+	check(face!=stage.font,"ticket face independent of Chinese UI")
+	for pixels in [16,38,60,139,418]:
+		var width:=face.get_string_size("1111-1111",HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x
+		var equal:=width>0
+		for code in ["WWWW-WWWW","J7V2-98MA","00GQ-X2Z3","MMTT-0101"]:
+			equal=equal and is_equal_approx(width,face.get_string_size(code,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x)
+		check(equal,"equal ticket advances at %d pixels"%pixels)
 	var rig=stage.machine
 	check(rig is Node3D and rig.get_node("StageLens") is Camera3D,"3D rig and camera")
 	check(rig.balls.size()==16 and rig.lamps.size()==5,"capsules and lights")

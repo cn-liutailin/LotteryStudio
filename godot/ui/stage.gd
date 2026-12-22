@@ -9,9 +9,6 @@ const SKY := Color("a4d1ff")
 const PAPER := Color("fffaef")
 const LAV := Color("d7c3ff")
 const THEMES := [[PINK,Color("ffeff6"),Color("f9d6ea")],[SKY,Color("eaf5ff"),Color("cee5fc")],[MINT,Color("e6faf4"),Color("c9eee5")]]
-const Codec = preload("res://core/codec.gd")
-const TICKET_MIDDLE := 4 # XXXX-XXXX
-const TICKET_SLOTS := TICKET_MIDDLE*2+1
 const DeviceType = preload("res://ui/device_type.gd")
 # Resolve a supersampled 3D texture only. Labels and QR are on a separate native canvas.
 const RESOLVE = """
@@ -35,7 +32,7 @@ var ratio:=1.0
 var canvas_transform:=Transform2D.IDENTITY
 var view := {}
 var font: SystemFont
-var widest_glyph:=0.0
+var ticket_font: SystemFont
 var now:=0.0
 var w:=1600.0
 var cx:=800.0
@@ -53,9 +50,12 @@ func _ready():
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	clip_contents=true
 	font=DeviceType.make(750)
-	# Measure the alphabet once, independent of the visible winners and page.
-	for glyph in Codec.ABC+"-":
-		widest_glyph=maxf(widest_glyph,font.get_char_size(glyph.unicode_at(0),100).x/100.0)
+	# Render the complete ticket as a single run with native monospace metrics.
+	ticket_font=SystemFont.new()
+	ticket_font.font_weight=700
+	ticket_font.font_names=PackedStringArray(["Consolas","Cascadia Mono","Courier New","DejaVu Sans Mono","Liberation Mono","monospace"])
+	ticket_font.antialiasing=font.antialiasing
+	ticket_font.hinting=font.hinting
 	# QR uses one source pixel per sample. No smoothing is applied to its modules.
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	var rng:=RandomNumberGenerator.new()
@@ -145,9 +145,9 @@ func _transform(at:=Vector2.ZERO):
 	canvas_transform=Transform2D(0.0,Vector2.ONE*sc,0.0,origin+at*sc)
 	draw_set_transform_matrix(canvas_transform)
 
-func _word(text:String,p:Vector2,fs:int,col:Color,limit:float):
+func _word(text:String,p:Vector2,fs:int,col:Color,limit:float,face:Font=null):
 	# Rasterize glyphs at their final height on the target, never stretch a small glyph atlas.
-	var face:=font
+	if face==null: face=font
 	var pixel_size:=maxi(1,roundi(fs*sc))
 	var avail:=limit*sc
 	var extent:=face.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixel_size).x
@@ -299,32 +299,15 @@ func _ribbons(time:float,progress:float):
 		else:
 			draw_line(p,p+Vector2.from_angle(time*4+i)*19,tint,8,true)
 
-# Return the slot pitch and type size in output pixels. All codes share this grid.
-func _ticket_grid(max_height:float,room:float) -> Vector2:
-	var pitch:=minf(room/TICKET_SLOTS,max_height*(widest_glyph+0.08))*sc
-	var pixels:=maxi(1,floori(pitch/(widest_glyph+0.08)))
-	return Vector2(pitch,pixels)
-
-func _ticket_text(code:String,at:Vector2,grid:Vector2):
-	var parts:=code.split(" · ",true,1)
-	var number:=parts[0]
-	var pixels:=int(grid.y)
-	var fs:=pixels/sc
-	if number.length()!=TICKET_SLOTS or number[TICKET_MIDDLE]!="-":
-		# Status text such as 已取消 is not a ticket number.
-		_word(number,at,roundi(fs),Color("896787"),grid.x*TICKET_SLOTS/sc)
+func _ticket_text(code:String,at:Vector2,fs:int,room:float):
+	if code=="已取消":
+		_word(code,at,fs,Color("896787"),room)
 		return
-	var mid:=canvas_transform*at
+	var parts:=code.split(" · ",true,1)
+	var center_y:=0.0 if parts.size()==1 else -0.23*fs
+	_word(parts[0],at+Vector2(0,center_y),fs,INK,room,ticket_font)
 	if parts.size()>1:
-		mid.y-=0.24*pixels
-		_word("识别码  "+parts[1],at+Vector2(0,0.50*fs),maxi(1,roundi(fs*0.39)),Color("705691"),grid.x*TICKET_SLOTS/sc)
-	var baseline:=roundf(mid.y+(font.get_ascent(pixels)-font.get_descent(pixels))*0.5)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	for i in TICKET_SLOTS:
-		var advance:=font.get_char_size(number.unicode_at(i),pixels).x
-		var x:=mid.x+(i-TICKET_MIDDLE)*grid.x
-		draw_char(font,Vector2(roundf(x-advance*0.5),baseline),number[i],pixels,INK)
-	draw_set_transform_matrix(canvas_transform)
+		_word("识别码  "+parts[1],at+Vector2(0,0.47*fs),roundi(fs*0.35),Color("705691"),room)
 
 func _tickets():
 	var n:int=view.codes.size()
@@ -339,7 +322,7 @@ func _tickets():
 		var at:=Vector2(cx,472+rise)
 		if view.get("single",false):
 			_word("第 %d 位   /   共 %d 位"%[offset+1,view.total],Vector2(cx,309+rise),32,Color("715c95"),w-120)
-		_ticket_text(view.codes[0],at,_ticket_grid(174,minf(1220,w*0.82)))
+		_ticket_text(view.codes[0],at,174,minf(1220,w*0.82))
 		return
 	# Choose enough columns to fit the full published batch (up to 100).
 	var columns:=1 if n<=4 else 2
@@ -349,8 +332,10 @@ func _tickets():
 	var ch:=minf(610.0/rows,194)
 	var cell:=Vector2(cw-minf(32,cw*0.071),ch*0.79)
 	var index_space:=cell.x*0.109 if cell.x>295 else 0.0
-	# Reserve the row index on the left and center the code in the remaining area.
-	var grid:=_ticket_grid(ch*0.52,cell.x-index_space*1.5-cell.x*0.08)
+	var room:=cell.x-index_space*2.45-cell.x*0.08
+	# Same type size on every page, even when a cancelled ticket is present.
+	var width:=ticket_font.get_string_size("0000-0000",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x
+	var fs:=mini(roundi(ch*0.52),maxi(1,floori(98.0*room/maxf(1,width))))
 	var face:=StyleBoxFlat.new()
 	face.set_corner_radius_all(roundi(minf(23,cell.y*0.22)))
 	face.corner_detail=24
@@ -367,7 +352,7 @@ func _tickets():
 		draw_style_box(face,Rect2(-cell*0.5,cell))
 		if index_space>0:
 			_word("%02d"%(offset+i+1),Vector2(-cell.x*0.5+index_space*0.82,0),mini(25,roundi(ch*0.21)),Color("8672a7"),index_space*0.78)
-		_ticket_text(view.codes[i],Vector2(index_space*0.75,0),grid)
+		_ticket_text(view.codes[i],Vector2(index_space*0.26,0),fs,room)
 	_transform()
 
 func _draw():
