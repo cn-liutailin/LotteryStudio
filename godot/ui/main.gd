@@ -365,12 +365,17 @@ func waiting():
 	elif active.unpublished():
 		charge()
 
+func _stage_prize(index:int):
+	var award=active.config.prizes[index]
+	view.title=award.name
+	view.item_name=award.get("item_name","")
+
 func charge():
 	view.erase("codes")
 	view.erase("offset")
 	view.erase("single")
 	view.mode="charge"
-	view.title=active.config.prizes[active.rounds.back().prize].name
+	_stage_prize(active.rounds.back().prize)
 	view.hint="即将揭晓 %d 位幸运观众"%active.rounds.back().keys_drawn.size()
 	view.footer=active.config.name
 
@@ -581,7 +586,7 @@ func _stage_badge():
 
 func _show_prize():
 	view.mode="ready"
-	view.title=active.config.prizes[prize].name
+	_stage_prize(prize)
 	view.hint="本奖项共 %d 个名额    ·    敬请期待"%active.config.prizes[prize].total
 	view.footer=active.config.name
 	show_section(0)
@@ -716,7 +721,7 @@ func control_room():
 	label(ops,"选择奖项",15)
 	var names:=[]
 	for p in active.config.prizes:
-		names.append(p.name)
+		names.append(Core.prize_label(p))
 	var pick:=picker(ops,names,prize)
 	pick.name="PrizeChoice"
 	pick.accessibility_name="选择奖项"
@@ -833,7 +838,7 @@ func request_draw(text:String):
 		notify("大屏处于黑屏，请先恢复画面",true)
 		return
 	var n:=int(text)
-	var title:String=active.config.prizes[prize].name
+	var title:String=Core.prize_label(active.config.prizes[prize])
 	title+=" · 第 %02d 轮"%(active.rounds.size()+1)
 	confirm("确认抽取  /  "+mode_label(),"%s\n从 %d 人中抽取 %d 人。保存后不能重抽。"%[title,active.eligible_count(),n],func():
 		if active.draw(prize,n):
@@ -861,7 +866,7 @@ func display_round(index:int,at:int,skip:=false):
 	page=-1 if single_mode else clampi(at,-1,ceili(r.keys_drawn.size()/10.0)-1)
 	_public_numbers()
 	view.mode="result"
-	view.title=active.config.prizes[r.prize].name
+	_stage_prize(r.prize)
 	view.erase("item_t")
 	view.t=Time.get_ticks_msec()*0.001
 	view.skip=skip or low_motion
@@ -982,6 +987,7 @@ func show_join():
 	view.mode="join"
 	# Keep a separate pair on air until the operator explicitly republishes.
 	view.qr=intro_images.duplicate()
+	view.erase("item_name")
 	view.title="如何参与抽奖"
 	view.hint=""
 	view.footer=""
@@ -1017,7 +1023,7 @@ func events():
 		wrap_label(summary,active.config.name,21)
 		wrap_label(summary,active.config.start+"  —  "+active.config.end,16,MUTED)
 		for p in active.config.prizes:
-			wrap_label(summary,"%s    /    %d 个名额    /    每轮 %d 人"%[p.name,p.total,p.batch])
+			wrap_label(summary,"%s    /    %d 个名额    /    每轮 %d 人"%[Core.prize_label(p),p.total,p.batch])
 		if not id_names.is_empty() and mode!="live":
 			button(summary,"导出全部正式活动配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
 	if mode=="live":
@@ -1185,12 +1191,14 @@ func event_form(fresh:bool,panel=null):
 	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则票根印领票日期")
 	var start:=form_row(panel,"报名开始",cfg.start)
 	var end:=form_row(panel,"报名截止",cfg.end)
-	hint(panel,"时间统一使用北京时间。每行填写一个奖项，格式为「名称 | 总名额 | 每轮人数」，省略每轮人数时默认为 10。")
+	hint(panel,"时间统一使用北京时间。每行一个奖项，格式为「奖项名称 | 总名额 | 每轮人数 | 奖品名称」。每轮人数默认 10，奖品名称选填。")
 	var box:=TextEdit.new()
+	box.name="PrizeLines"
+	box.accessibility_name="奖项名称、总名额、每轮人数、奖品名称（选填）"
 	muted_box(box)
 	box.custom_minimum_size.y=112
 	for p in cfg.prizes:
-		box.text+="%s | %d | %d\n"%[p.name,p.total,p.batch]
+		box.text+=Core.prize_line(p)+"\n"
 	mount(panel,box,true)
 	var row:=flow(panel)
 	button(row,"保存活动",func():
@@ -1207,11 +1215,11 @@ func event_form(fresh:bool,panel=null):
 		for raw in box.text.split("\n",false):
 			if raw.strip_edges().is_empty():
 				continue
-			var parts=raw.split("|")
-			if parts.size() not in [2,3] or not parts[1].strip_edges().is_valid_int() or (parts.size()==3 and not parts[2].strip_edges().is_valid_int()):
-				notify("检查奖项格式  ·  "+raw,true)
+			var award:=Core.parse_prize(raw)
+			if award.is_empty():
+				notify("请按「奖项名称 | 总名额 | 每轮人数 | 奖品名称（选填）」填写  ·  "+raw,true)
 				return
-			cfg.prizes.append({"name":parts[0].strip_edges(),"total":int(parts[1]),"batch":int(parts[2]) if parts.size()==3 else 10})
+			cfg.prizes.append(award)
 		var problem:=Core.check_config(cfg)
 		if problem:
 			notify(problem,true)
@@ -1353,7 +1361,7 @@ func history(parent:Control,open_ticket:Callable):
 	for i in range(active.rounds.size()-1,-1,-1):
 		var r=active.rounds[i]
 		if not r.published:
-			wrap_label(panel,"第 %02d 轮   %s   ·   %d 人待揭晓"%[i+1,active.config.prizes[r.prize].name,r.keys_drawn.size()],15,VIOLET)
+			wrap_label(panel,"第 %02d 轮   %s   ·   %d 人待揭晓"%[i+1,Core.prize_label(active.config.prizes[r.prize]),r.keys_drawn.size()],15,VIOLET)
 			continue
 		var keys:=[]
 		for k in r.keys_drawn:
@@ -1385,7 +1393,7 @@ func history(parent:Control,open_ticket:Callable):
 		var round_data=active.rounds[index]
 		rule(panel)
 		var h:=adaptive(panel,712)
-		var title:String=active.config.prizes[round_data.prize].name
+		var title:String=Core.prize_label(active.config.prizes[round_data.prize])
 		var total:int=round_data.keys_drawn.size()
 		var count_text:="%d 人"%total if record_filter=="all" else "%s %d / %d 人"%[STATUS[record_filter],entry[1].size(),total]
 		wrap_label(h,"第 %02d 轮   %s   ·   %s"%[index+1,title,count_text],17,INK)
@@ -1496,7 +1504,7 @@ func redeem_card(parent,k:String):
 	var p=active.pool[k]
 	var box:=card(parent)
 	var row:=line(box)
-	wrap_label(row,p.display+"    /    "+active.config.prizes[w.prize].name,22,INK)
+	wrap_label(row,p.display+"    /    "+Core.prize_label(active.config.prizes[w.prize]),22,INK)
 	var colors:Array=CLAIM_COLORS[w.state]
 	badge(row,STATUS[w.state],colors[0],colors[1],16).name="ClaimState"
 	wrap_label(box,"%s    ·    学工号 %s"%[p.name,p.id],19)
@@ -1558,7 +1566,7 @@ func _confirm_claim(k:String,state:String,reason:String,origin:Control):
 	if has_pending_action or not origin.is_visible_in_tree(): return
 	var model=active
 	var person=model.pool[k]
-	var award:String=model.config.prizes[model.winners[k].prize].name
+	var award:String=Core.prize_label(model.config.prizes[model.winners[k].prize])
 	var action:String={"redeemed":"确认发奖","expired":"确认弃奖","invalid":"确认资格无效"}[state]
 	var summary:="%s  ·  %s  ·  %s\n%s"%[person.display,person.name,person.id,award]
 	if state=="redeemed":

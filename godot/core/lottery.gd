@@ -20,6 +20,27 @@ static func default_round_prizes() -> Array:
 static func event_template() -> Dictionary:
 	return {"id":"","name":"","start":"","end":"","form_url":"","event_date":"","banner_url":"","prizes":default_round_prizes()}
 
+# Older journals omit item_name. Keep their two- and three-column input valid.
+static func parse_prize(raw:String) -> Dictionary:
+	var parts:=raw.split("|") if raw.contains("|") else raw.split("｜")
+	if parts.size()<2 or parts.size()>4: return {}
+	var total:=parts[1].strip_edges()
+	var batch:=parts[2].strip_edges() if parts.size()>=3 else ""
+	if not total.is_valid_int() or (not batch.is_empty() and not batch.is_valid_int()): return {}
+	var prize:={"name":parts[0].strip_edges(),"total":int(total),"batch":10 if batch.is_empty() else int(batch)}
+	if parts.size()==4 and not parts[3].strip_edges().is_empty():
+		prize.item_name=parts[3].strip_edges()
+	return prize
+
+static func prize_line(prize:Dictionary) -> String:
+	var text:="%s | %d | %d"%[prize.name,prize.total,prize.batch]
+	var item:String=prize.get("item_name","")
+	return text if item.is_empty() else text+" | "+item
+
+static func prize_label(prize:Dictionary) -> String:
+	var item:String=prize.get("item_name","")
+	return prize.name if item.is_empty() else prize.name+" · "+item
+
 static func check_config(cfg: Dictionary) -> String:
 	if not Codec.valid_event(cfg.id) or cfg.name.strip_edges().is_empty() or cfg.name.length() > 36:
 		return "活动名限 1–36 字，ID 限 3–48 位大写字母、数字、横线或下划线，首位为字母或数字"
@@ -38,6 +59,9 @@ static func check_config(cfg: Dictionary) -> String:
 	for p in cfg.prizes:
 		if p.name.strip_edges().is_empty() or p.name.length()>18 or names.has(p.name) or int(p.total)<1 or int(p.total)>30000 or int(p.batch)<1 or int(p.batch)>100:
 			return "奖项名请勿重复，限 18 字。名额 1–30000，每批 1–100"
+		var item=p.get("item_name","")
+		if not item is String or Codec.matches(item,".*[|\\x00-\\x1f\\x7f]"):
+			return "奖品名称不能包含英文竖线或控制字符"
 		names[p.name] = true
 	return ""
 
@@ -201,7 +225,10 @@ func export_csv(path: String) -> bool:
 	if not f.store_buffer(PackedByteArray([0xEF, 0xBB, 0xBF])):
 		f.close()
 		return false
-	f.store_csv_line(["活动","轮次","奖项","抽奖号","识别码","姓名","学工号","开奖UTC","状态","处理UTC","依据"])
+	var headers:=PackedStringArray(["活动","轮次","奖项","抽奖号","识别码","姓名","学工号","开奖UTC","状态","处理UTC","依据"])
+	var include_items:bool=config.prizes.any(func(prize):return not prize.get("item_name","").is_empty())
+	if include_items: headers.append("奖品名称")
+	f.store_csv_line(headers)
 	for k in winners:
 		var w = winners[k]
 		if not rounds[w.round-1].published:
@@ -210,6 +237,7 @@ func export_csv(path: String) -> bool:
 		var row := PackedStringArray()
 		for x in [config.id,w.round,config.prizes[w.prize].name,p.ticket,p.suffix,p.name,p.id,w.ts,w.state,w.changed,w.reason]:
 			row.append(safe_cell(x))
+		if include_items: row.append(safe_cell(config.prizes[w.prize].get("item_name","")))
 		f.store_csv_line(row)
 	f.flush()
 	var ok := f.get_error() == OK

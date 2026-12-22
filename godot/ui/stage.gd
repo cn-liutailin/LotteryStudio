@@ -109,7 +109,7 @@ func sync_frame(clock:float):
 		age=10.0 if still or view.get("skip",false) else maxf(0.0,now-view.t)
 	var settled:=age>=2.25 and now-float(view.get("item_t",-1.0))>=0.22
 	var idle:bool=still or view.mode=="join" or settled
-	var signature:=str([view.mode,skin,view.get("title"),view.get("hint"),view.get("t"),view.get("offset"),view.get("qr"),view.get("footer"),view.get("codes"),view.get("single"),view.get("total"),view.get("practice"),idle])
+	var signature:=str([view.mode,skin,view.get("title"),view.get("item_name"),view.get("hint"),view.get("t"),view.get("offset"),view.get("qr"),view.get("footer"),view.get("codes"),view.get("single"),view.get("total"),view.get("practice"),idle])
 	if idle and signature==previous:
 		return
 	previous=signature
@@ -366,7 +366,12 @@ func _draw():
 		if age>1.03 and age<1.8:
 			_ribbons(age,(age-1.03)/0.77)
 		_tickets()
-	_word(view.title,Vector2(cx,95),56,INK,w-410)
+	var item:String=view.get("item_name","")
+	if item.is_empty():
+		_word(view.title,Vector2(cx,95),56,INK,w-410)
+	else:
+		_word(view.title,Vector2(cx,64),52,INK,w-410)
+		_word(item,Vector2(cx,121),35,Color("654d89"),w-410)
 	if view.practice:
 		_word(view.get("practice_label","彩排模式"),Vector2(108,92),23,Color("856fa5"),150)
 	var hint:String=view.hint

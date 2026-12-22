@@ -77,6 +77,7 @@ func run():
 	check(main.active==null and not main.rail.visible,"clean start")
 	var initial:=event_template()
 	initial.id="TRIAL-000"
+	initial.prizes[0].item_name="无线降噪耳机"
 	main.open_session(initial.id,"rehearsal",initial)
 	surface.notify_mouse_entered()
 	main.muted=true
@@ -102,6 +103,23 @@ func run():
 	click(show_all.get_global_rect().get_center(),show_all)
 	await settle()
 	check(not main.single_mode and main.view.codes.size()==10,"switch to all by pointer")
+	if OS.get_environment("LS_IMAGES")!="":
+		root.size=Vector2i(1280,720)
+		await settle()
+		var preview=main.Stage.new()
+		preview.size=Vector2(1280,720)
+		preview.view=main.view.duplicate(true)
+		preview.view.still=true
+		surface.add_child(preview)
+		await settle()
+		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("prize-stage.png"))
+		preview.view.mode="ready"
+		preview.view.hint="本奖项共 30 个名额    ·    敬请期待"
+		await settle()
+		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("prize-intro.png"))
+		preview.queue_free()
+		root.size=Vector2i(1320,810)
+		await settle()
 	for id in main.Glyph.NAMES:
 		var clean:=true
 		for dim in [17,20,24,30,36,48,57]:
@@ -113,6 +131,7 @@ func run():
 	main.id_names["TRIAL-001"]="测试活动"
 	var trial:=event_template()
 	trial.id="TRIAL-001"
+	trial.prizes[0].item_name="无线降噪耳机"
 	main.open_session(trial.id,"rehearsal",trial)
 	await settle()
 	check(DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE),"Windows supports native file dialogs")
@@ -124,6 +143,7 @@ func run():
 	root.size=incoming
 	await settle()
 	var pick=main.body.find_child("PrizeChoice",true,false)
+	check(pick.text.contains("无线降噪耳机"),"picker includes item")
 	var field=main.body.find_child("Count",true,false)
 	var draw=main.body.find_child("Draw",true,false)
 	var rev=main.active.storage.revision
@@ -264,6 +284,8 @@ func run():
 	# Keep dialogs inside the test viewport. Exercise actual UI callbacks on synthetic tickets.
 	surface.gui_embed_subwindows=true
 	check(find_claim("ExceptionReason")==null,"no reason on normal claim")
+	check(find_claim("ClaimDetails").find_children("*","Label",true,false).any(func(l):return l.text.contains("无线降噪耳机")),"redeem detail has physical item")
+	check(main.body.find_children("*","Label",true,false).any(func(l):return l.text.contains("第 01 轮") and l.text.contains("无线降噪耳机")),"published history includes item")
 	if OS.get_environment("LS_IMAGES")!="":
 		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("normal.png"))
 	var verify=find_claim("VerifyClaim")
@@ -311,7 +333,7 @@ func run():
 	find_claim("VerifyClaim").button_pressed=true
 	find_claim("IssuePrize").pressed.emit()
 	await settle()
-	check(main.has_pending_action and main.dialog.ok_button_text=="确认发奖" and main.dialog.dialog_text.contains(main.active.pool[winner].id),"award confirmation identifies recipient")
+	check(main.has_pending_action and main.dialog.ok_button_text=="确认发奖" and main.dialog.dialog_text.contains("无线降噪耳机") and main.dialog.dialog_text.contains(main.active.pool[winner].id),"award confirmation identifies recipient")
 	main.dialog.confirmed.emit()
 	await settle()
 	check(main.record_filter=="pending" and main.body.find_children("Ticket_*","Button",true,false).size()==13 and main.body.find_child("Filter_redeemed",true,false).text.ends_with(" 6"),"refresh counts and preserve filter")
@@ -389,12 +411,18 @@ func run():
 	check(main.body.find_child("Filter_redeemed",true,false).text.ends_with(" 6"),"exceptions never count as awards")
 	var real:=event_template()
 	real.id="DELETE-CONFIG-TEST"
+	real.prizes[0].item_name="无线降噪耳机"
+	real.prizes[1].item_name="校园纪念杯"
 	main.open_session(real.id,"live",real,1)
 	for dims in [Vector2i(440,490),Vector2i(1024,600),Vector2i(1320,810)]:
 		root.size=dims
 		main.show_section(1)
 		await settle()
 		fit("live event management")
+		if dims.x==1320 and OS.get_environment("LS_IMAGES")!="":
+			main.scroll.ensure_control_visible(main.body.find_child("PrizeLines",true,false))
+			await settle()
+			surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("prize-form.png"))
 		var remove=main.body.find_child("DeleteEvent",true,false)
 		main.scroll.ensure_control_visible(remove)
 		await settle()
