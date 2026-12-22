@@ -117,20 +117,41 @@ const TicketArt=(()=>{
     g.restore();
   }
   function grain(g,height,amount,top=0){
-    const pixels=g.getImageData(0,top,1080,height),p=pixels.data,rnd=random("vellum");
+    const pixels=g.getImageData(0,top,g.canvas.width,height),p=pixels.data,rnd=random("vellum");
     for(let i=0;i<p.length;i+=4){
       const v=(rnd()-.5)*amount;
       p[i]+=v;p[i+1]+=v;p[i+2]+=v;
     }
     g.putImageData(pixels,0,top);
   }
-  function banner(){
-    const c=document.getElementById("scene"),g=c.getContext("2d");
-    landscape(g,c.height,"welcome");grain(g,c.height,19);
-  }
-  function print(event,data,qr) {
+  const W=1088, BANNER_H=W*9/16;
+  // Center crop once. The same pixels feed both the form and the printable PNG.
+  function cropBanner(image){
     const canvas=document.createElement("canvas");
-    const W=1080,H=1512;
+    canvas.width=W;canvas.height=BANNER_H;
+    const g=canvas.getContext("2d");
+    const w=image.naturalWidth,h=image.naturalHeight;
+    if(!w||!h)throw Error("图片无效");
+    const scale=Math.max(W/w,BANNER_H/h);
+    const sw=W/scale,sh=BANNER_H/scale;
+    g.fillStyle=cream;g.fillRect(0,0,W,BANNER_H);
+    g.imageSmoothingQuality="high";
+    g.drawImage(image,(w-sw)/2,(h-sh)/2,sw,sh,0,0,W,BANNER_H);
+    // Keep an unreadable cross-origin canvas away from the QR and download.
+    g.getImageData(0,0,1,1);
+    return canvas;
+  }
+  function banner(image=null){
+    const c=document.getElementById("scene");
+    c.width=image?W:1080;c.height=image?BANNER_H:354;
+    const g=c.getContext("2d");
+    c.nextElementSibling.classList.toggle("sr",!!image);
+    if(image)g.drawImage(image,0,0);
+    else{landscape(g,c.height,"welcome");grain(g,c.height,19)}
+  }
+  function print(event,data,qr,image=null) {
+    const canvas=document.createElement("canvas");
+    const H=BANNER_H+1042;
     canvas.width=W;canvas.height=H;
     const g=canvas.getContext("2d");
     const {line,rect,circle,star,text}=kit(g);
@@ -140,20 +161,26 @@ const TicketArt=(()=>{
     const name=Array.from(d.name);
     const shown=name.length>9?name.slice(0,8).join("")+"…":d.name;
     rect(0,0,W,H,cream);
-    landscape(g,470,number);
-    grain(g,470,24);
-    grain(g,H-470,12,470);
     const dated=event.event_date && /^\d{4}-\d\d-\d\d$/.test(event.event_date);
     const when=dated?event.event_date.replaceAll("-","."):date;
-    // Date and title stay clear of the wheel, even with a 36-character title.
-    star(83,103,24,"#ffdb90");
-    text("S O U V E N I R    /    T I C K E T",130,105,31,"#ffe2a7",540,800,mono);
-    g.save();
-    g.shadowColor="#13244fa6";g.shadowBlur=12;g.shadowOffsetY=4;
-    text("活 动 纪 念 票",54,216,83,cream,594,900);
-    text("C A M P U S    ✦    "+when.slice(0,4),60,401,36,cream,585,700,mono);
-    g.restore();
-    for(let i=0;i<3;i++)rect(0,470+i*6,W,6,["#e65639","#fc9456","#f6ca75"][i]);
+    if(image){
+      g.drawImage(image,0,0);
+    }else{
+      g.save();g.scale(W/1080,1);
+      landscape(g,BANNER_H,number);
+      grain(g,BANNER_H,24);
+      star(83,138,24,"#ffdb90");
+      text("S O U V E N I R    /    T I C K E T",130,140,31,"#ffe2a7",540,800,mono);
+      g.shadowColor="#13244fa6";g.shadowBlur=12;g.shadowOffsetY=4;
+      text("活 动 纪 念 票",54,278,83,cream,594,900);
+      text("C A M P U S    ✦    "+when.slice(0,4),60,520,36,cream,585,700,mono);
+      g.restore();
+    }
+    grain(g,H-BANNER_H,12,BANNER_H);
+    for(let i=0;i<3;i++)rect(0,BANNER_H+i*6,W,6,["#e65639","#fc9456","#f6ca75"][i]);
+    // Preserve the original 1080-wide ticket body without scaling any QR modules.
+    const dy=BANNER_H-470;
+    g.save();g.translate((W-1080)/2,dy);
     const chars=Array.from(event.name);
     const lines=chars.length>12?2:1;
     const per=Math.ceil(chars.length/lines);
@@ -193,15 +220,16 @@ const TicketArt=(()=>{
     for(const dx of [-109,109])star(dx,0,12,red);
     text("星 光 留 念",0,0,34,red,185,900,sans,"center");
     g.restore();
+    g.restore();
     // Die-cut edges and the two inward notches are transparent in the saved image.
     g.globalCompositeOperation="destination-out";
-    for(const x of [0,W])circle(x,cut,35,"#000");
+    for(const x of [0,W])circle(x,cut+dy,35,"#000");
     for(const y of [0,H]){
       g.beginPath();g.moveTo(0,y);
-      for(let x=0;x<W;x+=30){g.lineTo(x+15,y===0?14:H-14);g.lineTo(x+30,y)}
+      for(let x=0;x<W;x+=32){g.lineTo(x+16,y===0?14:H-14);g.lineTo(x+32,y)}
       g.fill();
     }
     return canvas.toDataURL("image/png");
   }
-  return {banner,print};
+  return {banner,cropBanner,print};
 })();

@@ -18,7 +18,7 @@ static func default_round_prizes() -> Array:
 	return prizes
 
 static func event_template() -> Dictionary:
-	return {"id":"","name":"","start":"","end":"","form_url":"","event_date":"","prizes":default_round_prizes()}
+	return {"id":"","name":"","start":"","end":"","form_url":"","event_date":"","banner_url":"","prizes":default_round_prizes()}
 
 static func check_config(cfg: Dictionary) -> String:
 	if not Codec.valid_event(cfg.id) or cfg.name.strip_edges().is_empty() or cfg.name.length() > 36:
@@ -29,6 +29,9 @@ static func check_config(cfg: Dictionary) -> String:
 		return "请检查活动日期，格式为 YYYY-MM-DD，也可留空"
 	if not Codec.matches(cfg.form_url,"^https://[^ /?#]+/[^ ]*$"):
 		return "请填写完整的 HTTPS 问卷链接"
+	var banner:String=cfg.get("banner_url","")
+	if not banner.is_empty() and not Codec.matches(banner,"^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/[^\\s]+$"):
+		return "请填写完整的 HTTPS 横幅图片直链，或留空使用默认插画"
 	var names := {}
 	if cfg.prizes.is_empty():
 		return "至少需要一种奖项"

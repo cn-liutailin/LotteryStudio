@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#132343">
 <meta name="referrer" content="no-referrer">
 <title>LotteryStudio · 纪念票根</title>
-<link rel="stylesheet" href="press.css?v=0.3.4">
+<link rel="stylesheet" href="press.css?v=0.3.5">
 <script defer src="vendor/qrcode.js"></script>
-<script defer src="credential.js?v=0.3.4"></script>
-<script defer src="ticket.js?v=0.3.4"></script>
-<script defer src="app.js?v=0.3.4"></script>
+<script defer src="credential.js?v=0.3.5"></script>
+<script defer src="ticket.js?v=0.3.5"></script>
+<script defer src="app.js?v=0.3.5"></script>
 </head>
 <body data-phase="form">
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -42,6 +42,7 @@
           <label for="event">选择活动</label>
           <div class="picker"><select id="event" required disabled aria-describedby="state"><option value="">正在加载…</option></select></div>
           <div id="state" role="status"></div>
+          <p id="bannerNote" class="help" role="status" hidden>活动横幅未能加载，将使用默认插画。可正常领票。</p>
           <label for="name">真实姓名</label>
           <input type="text" id="name" placeholder="与校园卡一致" required maxlength="60" autocomplete="off">
           <label for="id" id="idlabel">学工号</label>
@@ -49,11 +50,11 @@
           <label class="consent"><input type="checkbox" id="verified" required>我已核对信息，兑奖时会出示票根截图与本人校园卡。</label>
           <p id="err" role="alert"></p>
           <button id="issue" class="primary" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></svg>打印纪念票根
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></svg><span id="issueLabel">打印纪念票根</span>
           </button>
           <p class="help">凭证含姓名和完整学工号，仅限粘贴至主办方问卷。</p>
         </div>
-        <div class="serial" aria-hidden="true"><b>LS</b><i></i> LOTTERYSTUDIO  0.3.4</div>
+        <div class="serial" aria-hidden="true"><b>LS</b><i></i> LOTTERYSTUDIO  0.3.5</div>
       </form>
     </section>
     <section id="result" hidden aria-label="纪念票根">

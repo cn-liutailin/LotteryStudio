@@ -22,25 +22,33 @@ func run():
 	main.muted=true
 	check(main.active==null and main.mode=="setup","empty workbench")
 	var fields=main.body.find_children("*","LineEdit",true,false)
-	check(fields.size()==6 and fields[0].text=="" and fields[2].text=="","no fabricated event")
+	check(fields.size()==7 and fields[0].text=="" and fields[2].text=="" and fields[3].text=="","no fabricated event")
 	var cfg:=event_template()
 	cfg.id="GALA-TEST"
 	cfg.name="校园星光音乐节"
 	cfg.event_date="2026-12-31"
-	var values:=[cfg.name,cfg.id,cfg.form_url,cfg.event_date,cfg.start,cfg.end]
+	cfg.banner_url="https://images.example.org/gala.png?size=1600&v=2"
+	var values:=[cfg.name,cfg.id,cfg.form_url,cfg.banner_url,cfg.event_date,cfg.start,cfg.end]
 	for i in values.size(): fields[i].text=values[i]
 	var save=main.body.find_children("*","Button",true,false)[0]
 	check(save.text=="保存活动","create event button")
-	fields[3].text="31/12/2026"
+	fields[3].text="http://images.example.org/banner.png"
+	save.pressed.emit()
+	check(main.active==null and main.note.text.contains("横幅"),"invalid banner URL blocked")
+	fields[3].text="  "+cfg.banner_url+"  "
+	fields[4].text="31/12/2026"
 	save.pressed.emit()
 	check(main.active==null and main.note.text.contains("活动日期"),"invalid event date blocked")
-	fields[3].text=cfg.event_date
+	fields[4].text=cfg.event_date
 	save.pressed.emit()
 	check(main.active!=null and main.mode=="live" and main.section==1,"create through form")
 	check(main.active.config.prizes==main.Core.default_round_prizes(),"three rounds by default")
 	main.write_config(base.path_join("events.json"))
 	var exported=JSON.parse_string(FileAccess.get_file_as_string(base.path_join("events.json")))
 	check(exported.events.size()==1 and exported.events[0].event_date==cfg.event_date and not exported.events[0].has("prizes"),"only public config exported")
+	check(exported.events[0].banner_url==cfg.banner_url,"event banner survives storage and export")
+	var edit_fields=main.body.find_children("*","LineEdit",true,false)
+	check(edit_fields[3].text==cfg.banner_url,"edit form restores the saved URL")
 	var people=main.Codec.demo_people(1000)
 	for person in people:
 		person.merge(main.Codec.identifiers(cfg.id,person.type,person.id),true)

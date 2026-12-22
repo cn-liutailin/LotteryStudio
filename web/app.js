@@ -3,6 +3,46 @@ const el=id=>document.getElementById(id);
 const local=location.protocol==="file:";
 let list=[],ticket=null,busy=false,copied=false;
 const current=()=>list[el("event").selectedIndex];
+// A delayed response must never replace the image of a newly selected event.
+let selectedBanner=null;
+function selectBanner(){
+  const event=current();
+  selectedBanner?.cancel?.();
+  const job={event,ready:Promise.resolve(null)};
+  selectedBanner=job;
+  TicketArt.banner();
+  el("bannerNote").hidden=true;
+  if(!event?.banner_url)return;
+  let url;
+  try{
+    url=new URL(event.banner_url);
+    if(url.protocol!=="https:"||url.username||url.password)throw Error();
+  }catch{el("bannerNote").hidden=false;return}
+  job.ready=new Promise(resolve=>{
+    const img=new Image();
+    function finish(art){
+      clearTimeout(timer);
+      img.onload=img.onerror=null;
+      job.cancel=null;
+      resolve(art);
+    }
+    job.cancel=()=>{finish(null);img.removeAttribute("src")};
+    const timer=setTimeout(job.cancel,5000);
+    img.crossOrigin="anonymous";
+    img.referrerPolicy="no-referrer";
+    img.onload=()=>{
+      try{finish(TicketArt.cropBanner(img))}
+      catch{finish(null)}
+    };
+    img.onerror=()=>finish(null);
+    img.src=url.href;
+  });
+  job.ready.then(art=>{
+    if(job!==selectedBanner)return;
+    if(art)TicketArt.banner(art);
+    else el("bannerNote").hidden=false;
+  });
+}
 function unavailable(message){
   list=[];
   el("event").disabled=el("issue").disabled=true;
@@ -20,6 +60,7 @@ function configure(config){
   el("event").value=selected.id;
   el("event").disabled=el("fields").hidden=false;
   el("local").hidden=el("notice").hidden=true;
+  selectBanner();
   refresh();
   setInterval(refresh,10000);
 }
@@ -49,7 +90,7 @@ function refresh(){
   el("state").textContent=state+"  ·  "+(soon?e.start:e.end).slice(0,16)+(soon?" 开始":" 截止")+"（北京时间）";
   el("issue").disabled=busy||state!=="开放报名";
 }
-el("event").onchange=()=>{el("verified").checked=false;refresh()};
+el("event").onchange=()=>{el("verified").checked=false;selectBanner();refresh()};
 el("form").oninput=ev=>{
   el("err").textContent="";
   if(ev.target!==el("verified")) el("verified").checked=false;
@@ -154,6 +195,10 @@ el("form").onsubmit=async ev=>{
   refresh();
   try{
     ticket=await Lottery.issue(e,input);
+    if(selectedBanner?.event!==e)selectBanner();
+    el("issueLabel").textContent="正在准备票根…";
+    const art=await selectedBanner.ready;
+    if(e!==current())throw Error("活动已切换，请重新确认信息。");
     const d=ticket.credential;
     let code=null;
     try{
@@ -166,7 +211,7 @@ el("form").onsubmit=async ev=>{
     el("person").textContent=d.name+" · "+d.id.slice(0,4)+"****"+d.id.slice(-2);
     el("json").value=JSON.stringify(d);
     const img=el("ticketArt");
-    img.src=TicketArt.print(e,ticket,code);
+    img.src=TicketArt.print(e,ticket,code,art);
     if(img.decode)await img.decode();
     if(Lottery.status(e)!=="开放报名")throw Error("报名已截止，请联系工作人员。");
     el("manual").href=e.form_url;
@@ -182,6 +227,7 @@ el("form").onsubmit=async ev=>{
     el("ticketArt").removeAttribute("src");
     el("err").textContent=err.message||"打印失败，请重试。";
   }finally{
+    el("issueLabel").textContent="打印纪念票根";
     busy=false;
     el("event").disabled=el("name").readOnly=el("id").readOnly=el("verified").disabled=false;
     refresh();

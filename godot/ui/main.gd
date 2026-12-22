@@ -1025,6 +1025,8 @@ func event_form(fresh:bool,panel=null):
 	var idbox:=form_row(panel,"活动 ID",cfg.id)
 	idbox.editable=fresh
 	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…")
+	var banner:=form_row(panel,"票根横幅",cfg.get("banner_url",""),"选填  https://…  图片直链")
+	hint(panel,"横幅建议 1600 × 900，图床需允许跨域读取。留空使用默认插画。")
 	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则票根印领票日期")
 	var start:=form_row(panel,"报名开始",cfg.start)
 	var end:=form_row(panel,"报名截止",cfg.end)
@@ -1040,6 +1042,7 @@ func event_form(fresh:bool,panel=null):
 		cfg.id=idbox.text.strip_edges().to_upper()
 		cfg.name=namebox.text.strip_edges()
 		cfg.form_url=url.text.strip_edges()
+		cfg.banner_url=banner.text.strip_edges()
 		cfg.event_date=datebox.text.strip_edges()
 		cfg.start=Codec.time_text(start.text)
 		cfg.end=Codec.time_text(end.text)
