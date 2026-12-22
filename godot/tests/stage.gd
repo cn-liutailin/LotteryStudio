@@ -106,6 +106,15 @@ func run():
 	stage.set_process(false)
 	stage.size=Vector2(1280,720)
 	stage.sync_frame(0)
+	# Width, font size and slot pitch must not depend on the winning strings.
+	for space in [Vector2(174,1220),Vector2(63,380),Vector2(21,164)]:
+		var layout:Vector2=stage._ticket_grid(space.x,space.y)
+		check(layout.x*9<=space.y*stage.sc+0.01 and layout.y<=space.x*stage.sc,"ticket fits available area")
+		var fits:=true
+		for glyph in main.Codec.ABC+"-":
+			var width:float=stage.font.get_char_size(glyph.unicode_at(0),int(layout.y)).x
+			if width>layout.x+0.5: fits=false
+		check(fits,"each glyph fits one slot")
 	var rig=stage.machine
 	check(rig is Node3D and rig.get_node("StageLens") is Camera3D,"3D rig and camera")
 	check(rig.balls.size()==16 and rig.lamps.size()==5,"capsules and lights")
