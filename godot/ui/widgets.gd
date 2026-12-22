@@ -114,7 +114,7 @@ func nav_button(parent,caption:String,index:int,current:bool,action:Callable):
 	row.offset_left=14
 	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var fg:=VIOLET if current else Color("605475")
-	glyph(row,["stage","calendar","users","cup","scan","display"][index],fg,24)
+	glyph(row,["stage","calendar","users","scan","display"][index],fg,24)
 	var title:=label(row,caption,16,fg)
 	if current: title.add_theme_font_override("font",bold)
 	title.mouse_filter=Control.MOUSE_FILTER_IGNORE

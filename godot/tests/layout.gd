@@ -171,7 +171,7 @@ func run():
 	key(KEY_END)
 	key(KEY_ENTER)
 	await settle()
-	check(main.section==5,"keyboard navigation")
+	check(main.section==4,"keyboard navigation")
 	var choices=[]
 	for b in main.body.find_children("*","Button",true,false):
 		if b.has_method("open_list"): choices.append(b)
@@ -211,14 +211,71 @@ func run():
 	main.show_section(0)
 	await settle()
 	check(main.body.find_child("PrizeChoice",true,false).disabled,"pending results lock prize")
+	main.show_section(3)
+	await settle()
+	check(main.MENU[3]=="兑奖核验" and not main.MENU.has("中奖记录"),"one claims page")
+	check(main.body.find_child("Filter_all",true,false).text.ends_with(" 0") and not main.body.find_child("Ticket_*",true,false),"no unpublished tickets")
 	main.reveal()
-	var winner=main.active.rounds[0].keys_drawn[0]
+	var keys=main.active.rounds[0].keys_drawn
+	var winner=keys[0]
+	for k in keys.slice(1,6): check(main.active.change_status(k,"redeemed","校园卡"),"redeemed fixture")
+	check(main.active.change_status(keys[6],"expired","超时"),"expired fixture")
+	check(main.active.change_status(keys[7],"invalid","信息不符"),"invalid fixture")
+	main.show_section(3)
+	await settle()
+	check(main.body.find_child("Filter_pending",true,false).text.ends_with(" 14"),"count only pending")
+	check(main.body.find_child("Filter_redeemed",true,false).text.ends_with(" 5"),"count only redeemed")
+	for dims in [Vector2i(440,490),Vector2i(1320,810)]:
+		root.size=dims
+		await settle()
+		fit("claim history")
+		if dims.x==440:
+			var jump=main.body.find_child("ShowRecords",true,false)
+			click(jump.get_global_rect().get_center(),jump)
+			await settle()
+			check(main.scroll.get_global_rect().encloses(main.body.find_child("Filter_all",true,false).get_global_rect()),"jump to records")
+			fit("compact claim history")
+		else:
+			main.scroll.scroll_vertical=0
+			await settle()
+		if OS.get_environment("LS_IMAGES")!="":
+			surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("claims-%d.png"%dims.x))
+	var old_scanner=main.scanner
+	for state in ["expired","invalid","redeemed","pending"]:
+		var filter=main.body.find_child("Filter_"+state,true,false)
+		main.scroll.ensure_control_visible(filter)
+		await settle()
+		click(filter.get_global_rect().get_center(),filter)
+		await settle()
+		var shown=main.body.find_children("Ticket_*","Button",true,false)
+		check(shown.size()==int(main.body.find_child("Filter_"+state,true,false).text.get_slice("   ",1)) and shown.all(func(b):return b.text.ends_with(main.STATUS[state])),"filter "+state)
+	check(main.scanner==old_scanner,"filters preserve scanner")
+	var ticket=main.body.find_child("Ticket_pending_*",true,false)
+	main.scroll.ensure_control_visible(ticket)
+	await settle()
+	click(ticket.get_global_rect().get_center(),ticket)
+	await settle()
+	check(main.scanner.text==main.active.pool[winner].display and main.body.find_child("ClaimState",true,false).text=="待兑奖","direct lookup")
+	var authorize=main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="确认兑奖")[0]
+	check(authorize.disabled and main.active.winners[winner].state=="pending","click never redeems")
+	main.commit_status(winner,"redeemed","校园卡")
+	await settle()
+	check(main.record_filter=="pending" and main.body.find_children("Ticket_*","Button",true,false).size()==13 and main.body.find_child("Filter_redeemed",true,false).text.ends_with(" 6"),"refresh counts and preserve filter")
+	main.scanner.text=main.active.pool[winner].id
+	main.scanner.text_submitted.emit(main.scanner.text)
+	await settle()
+	check(main.body.find_child("ClaimState",true,false).text=="已兑奖" and not main.body.find_children("*","Button",true,false).any(func(b):return b.text=="确认兑奖"),"lookup independent of filter and processed ticket read-only")
+	main.body.find_child("Filter_redeemed",true,false).pressed.emit()
+	await settle()
+	check(main.body.find_children("Ticket_*","Button",true,false).size()==6,"redeemed list refreshed")
+	winner=keys[8]
 	for dims in [Vector2i(440,490),Vector2i(650,670),Vector2i(1024,600),Vector2i(1280,720),Vector2i(1920,1080)]:
 		root.size=dims
-		for i in [0,1,2,3,4,5]:
+		for i in main.MENU.size():
 			main.show_section(i)
-			if i==4:
-				main.redeem_card(main.body.get_child(1),winner)
+			if i==3:
+				main.scanner.text=main.active.pool[winner].id
+				main.scanner.text_submitted.emit(main.scanner.text)
 			await settle()
 			fit(main.MENU[i])
 			if i==2:
@@ -226,6 +283,16 @@ func run():
 				await settle()
 				check(main.body.find_children("*","Button",true,false).any(func(b):return b.has_method("open_list")),"CSV columns available")
 				fit("CSV")
+	for i in 6:
+		check(main.active.draw(0,1) and main.active.publish(),"additional published round")
+	main.show_section(3)
+	await settle()
+	var next=main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="下一页")[0]
+	next.pressed.emit()
+	await settle()
+	check(main.record_page==1 and main.body.find_children("Ticket_*","Button",true,false).size()==21,"oldest round via pager")
+	main.body.find_child("Filter_redeemed",true,false).pressed.emit()
+	check(main.record_page==0 and main.body.find_children("Ticket_*","Button",true,false).size()==6,"filter resets page")
 	var real:=event_template()
 	real.id="DELETE-CONFIG-TEST"
 	main.open_session(real.id,"live",real,1)

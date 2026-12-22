@@ -196,7 +196,7 @@ func run():
 		check(stage.toy.size.x>=dims.y*0.61 and stage.toy.size.x<=dims.y*0.62 and is_equal_approx(stage.sc,dims.y/900.0),"screen-space scale "+str(dims))
 	var old_mode=main.view.mode
 	main.show_join()
-	check(main.section==5 and main.view.mode==old_mode,"missing intro goes to settings without changing stage")
+	check(main.section==4 and main.view.mode==old_mode,"missing intro goes to settings without changing stage")
 	var first_image:=ImageTexture.create_from_image(Image.create(64,64,false,Image.FORMAT_RGBA8))
 	var second_image:=ImageTexture.create_from_image(Image.create(96,96,false,Image.FORMAT_RGBA8))
 	main.intro_images=[first_image,second_image]

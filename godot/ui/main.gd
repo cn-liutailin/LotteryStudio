@@ -6,7 +6,7 @@ const Stage = preload("res://ui/stage.gd")
 const Chimes = preload("res://ui/chimes.gd")
 const TicketCamera = preload("res://ui/camera.gd")
 const REHEARSAL_SIZE := 1000
-const MENU = ["开奖控制","活动配置","报名导入","中奖记录","兑奖核验","大屏与备份"]
+const MENU = ["开奖控制","活动配置","报名导入","兑奖核验","大屏与备份"]
 const STATUS = {"pending":"待兑奖","redeemed":"已兑奖","invalid":"资格无效","expired":"已弃奖"}
 var active
 var mode := "setup"
@@ -43,6 +43,8 @@ var winner_pos:Label
 var display_index := 0
 var dialog
 var scanner:LineEdit
+var record_filter:="all"
+var record_page:=0
 var owns_lock := false
 var has_pending_action := false
 var ui_font: SystemFont
@@ -490,9 +492,12 @@ func show_section(index:int):
 		0: control_room()
 		1: events()
 		2: imports()
-		3: history()
-		4: redeem()
-		5: devices()
+		3:
+			if changing:
+				record_filter="all"
+				record_page=0
+			redeem()
+		4: devices()
 	if changing and not low_motion:
 		body.modulate.a=0.4
 		body.create_tween().tween_property(body,"modulate:a",1.0,0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -885,12 +890,12 @@ func _load_intro():
 			intro_images[i]=ImageTexture.create_from_image(img)
 
 func _show_intro_settings():
-	show_section(5)
+	show_section(4)
 	if not get_tree().process_frame.is_connected(_focus_intro):
 		get_tree().process_frame.connect(_focus_intro,CONNECT_ONE_SHOT)
 
 func _focus_intro():
-	if section!=5 or not is_instance_valid(body): return
+	if section!=4 or not is_instance_valid(body): return
 	var panel:=body.find_child("IntroSettings",true,false) as Control
 	if panel: scroll.ensure_control_visible(panel)
 
@@ -1323,69 +1328,154 @@ func inspect_file(path:String):
 	button(h,"重新选文件",show_section.bind(2))
 	report.call()
 
-func history():
-	var panel:=card(body)
-	var row:=adaptive(panel,495)
-	label(row,"轮次记录   /   %d"%active.rounds.size(),20,INK,true)
+const ROUNDS_PER_PAGE:=6
+const CLAIM_COLORS:={
+	"pending":[Color("fff2d8"),Color("914807")],
+	"redeemed":[Color("def7ed"),ACCENT],
+	"invalid":[Color("ffebf1"),DANGER],
+	"expired":[Color("f0edf6"),Color("605475")]
+}
+
+func history(parent:Control,open_ticket:Callable):
+	clear(parent)
+	var panel:=card(parent)
+	var row:=adaptive(panel,370)
+	label(row,"中奖记录",20,INK,true)
 	button(row,"导出已公布名单 CSV",func():
 		choose(true,"*.csv ; 中奖报表",func(path):
 			if active.export_csv(path):
 				notify("已导出，含身份信息，请限制访问")
 			else:
-				notify("保存失败",true),event_id+"-winners.csv"))
+				notify("保存失败",true),event_id+"-winners.csv")).tooltip_text="导出全部已公布记录，不受下方筛选影响"
+	var counts:={"all":0,"pending":0,"redeemed":0,"invalid":0,"expired":0}
+	var rounds:=[]
 	for i in range(active.rounds.size()-1,-1,-1):
 		var r=active.rounds[i]
+		if not r.published:
+			wrap_label(panel,"第 %02d 轮   %s   ·   %d 人待揭晓"%[i+1,active.config.prizes[r.prize].name,r.keys_drawn.size()],15,VIOLET)
+			continue
+		var keys:=[]
+		for k in r.keys_drawn:
+			var state:String=active.winners[k].state
+			counts.all+=1
+			counts[state]+=1
+			if record_filter=="all" or state==record_filter: keys.append(k)
+		if not keys.is_empty(): rounds.append([i,keys])
+	var tabs:=flow(panel,8)
+	for state in counts:
+		if state in ["invalid","expired"] and counts[state]==0: continue
+		var caption:String=STATUS.get(state,"全部")
+		var tab:=button(tabs,"%s   %d"%[caption,counts[state]],_filter_history.bind(parent,open_ticket,state,0),state==record_filter)
+		tab.name="Filter_"+state
+		tab.accessibility_name=tab.text+("，已选择" if state==record_filter else "")
+	if rounds.is_empty():
+		hint(panel,"暂无已公布的中奖记录。" if record_filter=="all" else "暂无「"+STATUS[record_filter]+"」记录。")
+		return
+	hint(panel,"点击号码查看核验详情。大屏回看始终展示该轮完整名单。")
+	var pages:=ceili(float(rounds.size())/ROUNDS_PER_PAGE)
+	record_page=clampi(record_page,0,pages-1)
+	if pages>1:
+		var pager:=line(panel,9)
+		button(pager,"上一页",_filter_history.bind(parent,open_ticket,record_filter,record_page-1)).disabled=record_page==0
+		label(pager,"%d / %d"%[record_page+1,pages],15,MUTED)
+		button(pager,"下一页",_filter_history.bind(parent,open_ticket,record_filter,record_page+1)).disabled=record_page+1==pages
+	for entry in rounds.slice(record_page*ROUNDS_PER_PAGE,(record_page+1)*ROUNDS_PER_PAGE):
+		var index:int=entry[0]
+		var round_data=active.rounds[index]
+		rule(panel)
 		var h:=adaptive(panel,712)
-		var title:String=active.config.prizes[r.prize].name
-		title="第 %02d 轮   "%(i+1)+title
-		wrap_label(h,"%s    ·    %d 人"%[title,r.keys_drawn.size()],17,INK)
-		label(h,r.ts+"  UTC",14,MUTED)
-		if r.published:
-			button(h,"大屏回看",display_round.bind(i,-1,true))
-			var list:=PackedStringArray()
-			for k in r.keys_drawn:
-				list.append(active.pool[k].display+"  "+STATUS[active.winners[k].state])
-			hint(panel,"     /     ".join(list))
-		else:
-			label(h,"待揭晓",16,ACCENT)
-	if active.rounds.is_empty():
-		hint(panel,"当前还没有中奖记录。")
+		var title:String=active.config.prizes[round_data.prize].name
+		var total:int=round_data.keys_drawn.size()
+		var count_text:="%d 人"%total if record_filter=="all" else "%s %d / %d 人"%[STATUS[record_filter],entry[1].size(),total]
+		wrap_label(h,"第 %02d 轮   %s   ·   %s"%[index+1,title,count_text],17,INK)
+		label(h,round_data.ts.replace("T"," ").trim_suffix("Z")+" UTC",14,MUTED)
+		button(h,"大屏回看",display_round.bind(index,-1,true))
+		var tickets:=flow(panel,8)
+		for key in entry[1]:
+			var state:String=active.winners[key].state
+			var ticket:=button(tickets,active.pool[key].display+"   "+STATUS[state],open_ticket.bind(key))
+			ticket.name="Ticket_"+state+"_"+str(tickets.get_child_count())
+			ticket.tooltip_text="查看核验详情"
+			ticket.custom_minimum_size.x=177
+			var colors:Array=CLAIM_COLORS[state]
+			for style in ["normal","hover","pressed"]:
+				var background:=ticket.get_theme_stylebox(style) as StyleBoxFlat
+				background.bg_color=colors[0]
+				background.border_color=Color.TRANSPARENT if style=="normal" else colors[1]
+				ticket.add_theme_color_override("font_"+("" if style=="normal" else style+"_")+"color",colors[1])
+			ticket.add_theme_color_override("font_focus_color",colors[1])
+
+func _filter_history(parent:Control,open_ticket:Callable,state:String,at:int):
+	record_filter=state
+	record_page=at
+	history(parent,open_ticket)
+	parent.find_child("Filter_"+state,true,false).grab_focus()
 
 func redeem():
-	var box:=card(body)
-	label(box,"摄像头扫码",20)
+	var inputs:=adaptive(body,960,16)
+	var box:=card(inputs)
+	var heading:=line(box)
+	label(heading,"摄像头扫码",20,INK,true)
 	var camera:=TicketCamera.new()
+	camera.name="ClaimCamera"
 	box.add_child(camera)
 	camera.setup(self,event_id)
-	label(box,"手动查询",18)
-	hint(box,"扫码和手动查询都只查找已公布的中奖记录。核对本人校园卡后再确认兑奖。")
-	var row:=line(box)
-	scanner=edit(row,"","抽奖号 / 学工号 / 姓名 / LS1 二维码内容")
+	var manual:=card(inputs)
+	label(manual,"手动查询",20)
+	var row:=line(manual,8)
+	scanner=edit(row,"","抽奖号 / 学工号 / 姓名 / LS1 码")
 	scanner.max_length=160
+	hint(manual,"查询全部已公布记录。核对截图和本人校园卡后再发奖。")
 	var results:=stack(body)
+	results.name="ClaimDetails"
+	results.hide()
+	var records:=stack(body)
+	var jump:=button(heading,"查看中奖记录",func():
+		scroll.scroll_vertical+=roundi(records.global_position.y-scroll.global_position.y))
+	jump.name="ShowRecords"
+	style_button(jump,"subtle")
+	responsive(jump,func(width,height):jump.visible=width<960 or height<620)
+	var reset:=func():
+		clear(results)
+		results.hide()
+	var open_ticket:=func(k:String):
+		if not active.rounds[active.winners[k].round-1].published: return
+		camera.stop()
+		reset.call()
+		scanner.text=active.pool[k].display
+		redeem_card(results,k)
+		results.show()
+		_reveal_actions(results.get_child(0))
+	history(records,open_ticket)
 	var search:=func(scanned:String=""):
 		camera.stop()
 		clear(results)
+		results.show()
 		var keys=active.find(scanned if not scanned.is_empty() else scanner.text)
 		if not scanned.is_empty() and keys.size()==1:
 			scanner.text=active.pool[keys[0]].display
 		scanner.select_all()
 		if keys.is_empty():
 			hint(card(results),"本场已公布记录中未找到匹配项，请核对场次与号码。",DANGER)
-			return
-		if keys.size()>15:
+		elif keys.size()>15:
 			hint(card(results),"匹配记录较多，请使用学工号或抽奖号查询。",DANGER)
-			return
-		for k in keys:
-			redeem_card(results,k)
+		else:
+			for k in keys:
+				redeem_card(results,k)
+		_reveal_actions(results.get_child(0))
 	button(row,"查询",search,true)
+	button(row,"清空",func():
+		camera.stop()
+		scanner.clear()
+		reset.call()
+		scanner.grab_focus())
 	scanner.text_submitted.connect(func(_s):search.call())
 	scanner.text_changed.connect(func(_s):
 		camera.stop()
-		clear(results))
+		reset.call())
 	camera.starting.connect(func():
 		scanner.clear()
-		clear(results))
+		reset.call())
 	camera.ticket.connect(func(value:String):search.call(value))
 	scanner.grab_focus()
 
@@ -1395,10 +1485,12 @@ func redeem_card(parent,k:String):
 	var box:=card(parent)
 	var row:=line(box)
 	wrap_label(row,p.display+"    /    "+active.config.prizes[w.prize].name,22,INK)
-	label(row,STATUS[w.state],18,ACCENT if w.state=="pending" else DANGER)
+	var colors:Array=CLAIM_COLORS[w.state]
+	badge(row,STATUS[w.state],colors[0],colors[1],16).name="ClaimState"
 	wrap_label(box,"%s    ·    学工号 %s"%[p.name,p.id],19)
 	if w.state!="pending":
-		hint(box,"处理时间  "+w.changed+"    "+w.reason)
+		if w.state=="redeemed": hint(box,"此号码已完成兑奖，请勿重复发奖。",ACCENT)
+		hint(box,"处理时间  "+w.changed.replace("T"," ").trim_suffix("Z")+" UTC    "+w.reason)
 		return
 	var verified:=check(box," 已核对截图、校园卡、姓名和学工号")
 	var action:=button(box,"确认兑奖",func():
@@ -1421,8 +1513,8 @@ func commit_status(k:String,state:String,reason:String):
 		play("ok")
 		if state!="redeemed" and view.mode=="result":
 			waiting()
-		show_section(4)
-		notify(active.pool[k].ticket+"  ·  "+STATUS[state]+"，已保存")
+		show_section(3)
+		notify(active.pool[k].display+"  ·  "+STATUS[state]+"，已保存")
 	else:
 		notify(active.error,true)
 
@@ -1474,7 +1566,7 @@ func devices():
 		if checkdb.blocked or checkdb.storage.digest!=active.storage.digest:
 			active._fail("记录校验未通过，停止操作并检查存档",true)
 			view.black=true
-			show_section(5)
+			show_section(4)
 		else:
 			notify(checkdb.storage.warning if checkdb.storage.warning else "当前活动记录完整"))
 	if active.locked():
