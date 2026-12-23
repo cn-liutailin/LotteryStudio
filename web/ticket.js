@@ -175,12 +175,15 @@ const TicketArt=(()=>{
     g.restore();
   }
   function lettering(g,title,cy,foil){
-    const chars=Array.from(title),lines=chars.length>12?2:1,per=Math.ceil(chars.length/lines);
-    const fs=Math.min(lines===1?92:72,Math.floor(955/per));
-    for(let i=0;i<lines;i++){
-      const label=chars.slice(i*per,(i+1)*per).join("").trim();
-      kit(g).text(label,W/2,cy+(i-(lines-1)/2)*(fs+12),fs,foil,965,900,sans,"center");
-    }
+    const chars=Array.from(title);
+    // Allow the top line to run full width. Keep line two clear of the foil seal.
+    const split=chars.length>12?Math.round(chars.length*.56):chars.length;
+    const rows=[chars.slice(0,split),chars.slice(split)].filter(row=>row.length);
+    const size=Math.min(rows.length===1?92:72,Math.floor(955/split));
+    rows.forEach((row,i)=>{
+      const y=cy+(i-(rows.length-1)/2)*(size+12);
+      kit(g).text(row.join("").trim(),60,y,size,foil,i===0?964:744,900,sans);
+    });
   }
   function nightStock(g,top){
     const {rect}=kit(g);
@@ -191,39 +194,6 @@ const TicketArt=(()=>{
       g.strokeStyle="rgba(157,168,246,.09)";g.lineWidth=1;g.stroke();
     }
     grain(g,H-top,17,top);
-  }
-  function reverse(name,when,number){
-    const c=document.getElementById("verso");
-    c.width=W;c.height=H;
-    const g=c.getContext("2d"),{text,line,circle,star}=kit(g),rnd=random(number);
-    nightStock(g,0);
-    const gold=metal(g,0,0,W,H*.4),prism=metal(g,0,0,W,H,["#fff6ca","#f9adca","#a8c4ff","#8de7f7","#ffdb95","#e7b7ff"]);
-    const center=(s,y,px,color=gold,font=mono)=>text(s,W/2,y,px,color,930,750,font,"center");
-    for(const inset of [36,49]){
-      g.strokeStyle=gold;g.lineWidth=inset===36?3:1;g.strokeRect(inset,inset,W-2*inset,H-2*inset);
-    }
-    for(let i=0;i<215;i++){
-      const x=70+rnd()*950,y=250+rnd()*885;
-      if(i%10===0)star(x,y,7+rnd()*10,gold);
-      else circle(x,y,1+rnd()*2,"#d4e5ffbb");
-    }
-    center("L O T T E R Y    /    S T U D I O",139,34);
-    center("S O U V E N I R     P A S S",214,28,"#e0d7f6");
-    g.save();g.translate(W/2,703);
-    for(let i=0;i<136;i++){
-      g.beginPath();g.ellipse(0,0,400+35*Math.sin(i*tau/17),186,i*tau/136,0,tau);
-      g.lineWidth=1.6;g.strokeStyle=prism;g.globalAlpha=.65;g.stroke();
-    }
-    g.globalAlpha=1;
-    for(let i=0;i<72;i++){
-      g.rotate(tau/72);line(0,441,0,i%6?450:464,gold,2);
-    }
-    g.restore();
-    seal(g,544,703,161);
-    lettering(g,name,1280,metal(g,100,1200,900,100));
-    center(when+"   /   "+number,1414,39,"#f3d698");
-    center("此 刻 留 念",1530,35,"#fff1cb",sans);
-    cutPaper(g);
   }
   function cutPaper(g){
     const {circle}=kit(g);
@@ -297,7 +267,6 @@ const TicketArt=(()=>{
     text("兑奖请出示本票根与本人校园卡",60,1582,35,white,637,700);
     text("LS   ✦   "+when.slice(0,4),1026,1582,33,gold,280,800,mono,"right");
     cutPaper(g);
-    reverse(event.name,when,number);
 
     return canvas.toDataURL("image/png");
   }

@@ -69,11 +69,22 @@ const config=(...events)=>({v:1,events});
   data=config(event);
   await page.goto(org+'/?event='+event.id);await page.waitForSelector('#fields');
   await page.waitForFunction(()=>document.querySelector('#scene').height===612);
+  assert.equal(await page.locator('#motion,.serial,#corner,#reverse,#turn,#spin,.curl').count(),0);
+  assert(await page.evaluate(()=>[...document.querySelectorAll("#form,#scene,#form input,#event,#issue")].every(e=>getComputedStyle(e).borderRadius==="0px")));
+  assert(await page.evaluate(()=>document.querySelector("#rays").getAnimations({subtree:true}).length>0));
+  const checkPrinter=async()=>{
+   const geometry=await page.evaluate(()=>{
+    const box=s=>document.querySelector(s).getBoundingClientRect();
+    const a=box(".brand div"),b=box(".panel"),c=box("#sound"),d=box("#display");
+    return [Math.abs(c.width-c.height)<.1,a.right<b.left,b.right<c.left,d.right<b.right,d.left>b.left];
+   });
+   assert(geometry.every(Boolean),"printer branding, display and round sound button fit");
+  };
   await shot('form');
   const print=async()=>{
    assert(!await page.isVisible('#printer'));
    await page.fill('#name','林小满');await page.fill('#id','0000123456');await page.check('#verified');
-   await page.click('#issue');await page.waitForSelector('body[data-phase=attached]');
+   await page.click('#issue');await page.waitForSelector('body[data-phase=attached]');await checkPrinter();
    assert(await page.isVisible('#printer')&&!await page.isVisible('#form'));
   };
   const tear=async()=>{
@@ -85,23 +96,25 @@ const config=(...events)=>({v:1,events});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   };
   await print();await shot('printing');await tear();await shot('free');
-  const spin=page.locator('#spin'),paper=page.locator('#paper');
+  const paper=page.locator('#paper');
   const rect=await paper.boundingBox(),x=rect.x+rect.width*.51,y=rect.y+rect.height*.5;
   await page.mouse.move(x+56,y-82);await page.waitForTimeout(350);
-  assert.notEqual(await paper.evaluate(p=>p.style.getPropertyValue('--ry')),"0deg");
-  await page.tap('#turn');await page.waitForTimeout(820);await shot('reverse');
-  assert(await spin.evaluate(s=>s.classList.contains('flipped')));
-  // Saving must always include the original voucher even when viewing the souvenir side.
+  assert(await paper.evaluate(p=>p.style.getPropertyValue('--lx')!==""));
+  // Both the downloaded file and the live title use this left-aligned print master.
+  const left=await page.evaluate(()=>{
+   const img=document.querySelector("#ticketArt"),c=document.createElement("canvas");
+   c.width=img.naturalWidth;c.height=img.naturalHeight;
+   const g=c.getContext('2d');g.drawImage(img,0,0);
+   const px=g.getImageData(0,655,c.width,185).data;
+   for(let i=0;i<c.width;i++)for(let j=0;j<185;j++)if(px[(j*c.width+i)*4]>150)return i;
+  });
+  assert(left>=56&&left<=84,"event title begins at the left text margin");
   const dl=page.waitForEvent('download');await page.click('#save');await (await dl).saveAs(path.join(out,'ticket.png'));
   assert.deepEqual(fs.readFileSync(path.join(out,'ticket.png')),Buffer.from((await page.getAttribute('#ticketArt','src')).split(',')[1],'base64'));
   await page.mouse.move(x+62,y);await page.mouse.down();await page.mouse.move(x-63,y,{steps:6});await page.mouse.up();
-  await page.waitForTimeout(800);
-  assert(!await spin.evaluate(s=>s.classList.contains('flipped')),"swipe returns to QR");
-  await page.click('#motion');
-  assert(await page.evaluate(()=>document.body.hasAttribute("data-calm")));
-  const sample=()=>page.evaluate(()=>document.querySelector('#night').toDataURL());
-  const frozen=await sample();await page.waitForTimeout(160);assert.equal(frozen===await sample(),true);
-  await page.click('#motion');await page.waitForTimeout(230);assert.equal(frozen!==await sample(),true);
+  await page.tap("#ticketArt");
+  assert(await page.isVisible("#ticketArt")&&await page.isVisible("#copy"));
+  assert(await paper.evaluate(p=>getComputedStyle(p).transform==="none"));
   const inspect=()=>page.evaluate(()=>{
    const img=document.querySelector('#ticketArt'),c=document.createElement('canvas');
    c.width=img.naturalWidth;c.height=img.naturalHeight;
@@ -121,22 +134,17 @@ const config=(...events)=>({v:1,events});
   assert.equal(form.url(),event.form_url);await form.close();
   await page.click('#back');assert(!await page.isVisible('#printer'));assert.equal(await page.inputValue('#json'),'');
   await print();
-  const grip=await page.locator('#corner').boundingBox();
-  await page.mouse.move(grip.x+grip.width-8,grip.y+9);
-  await page.mouse.down();await page.mouse.move(grip.x-20,grip.y+69,{steps:7});
-  assert(await paper.evaluate(p=>parseFloat(p.style.getPropertyValue("--fold"))>85));
-  await shot("peeling");
-  await page.mouse.up();
-  await page.waitForSelector('body[data-phase=free]');await page.waitForTimeout(700);
-  await page.tap("#ticketArt");assert(await spin.evaluate(s=>s.classList.contains("flipped")));
+  const grip=await page.locator('#tear').boundingBox();
+  await page.mouse.move(grip.x+grip.width-9,grip.y+11);
+  await page.mouse.down();await page.mouse.move(grip.x+grip.width-79,grip.y+74,{steps:7});await page.mouse.up();
+  assert.equal(await page.getAttribute("body","data-phase"),"attached","dragging the corner does not tear");
+  await page.click("#pull");await page.waitForSelector('body[data-phase=free]');
   await page.click("#back");
-  assert(!await spin.evaluate(s=>s.classList.contains("flipped")),"new print resets face");
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.setViewportSize({width:320,height:568});await page.evaluate(()=>window.deny=true);
   await print();await tear();await shot('small');
-  assert(await page.evaluate(()=>document.body.hasAttribute("data-calm")));
-  await page.click("#turn");assert(await spin.evaluate(s=>s.classList.contains("flipped")));
-  await page.click("#turn");await page.click('#copy');
+  assert(await page.evaluate(()=>document.querySelector("#rays").getAnimations({subtree:true}).length===0));
+  await page.click('#copy');
   assert(await page.isVisible('#fallback'));assert.equal(JSON.parse(await page.inputValue('#json')).ticket,c.ticket);
   await page.setViewportSize({width:390,height:844});
   const other=(id,banner_url)=>({...event,id,name:id,banner_url});
@@ -162,16 +170,25 @@ const config=(...events)=>({v:1,events});
   await page.setViewportSize({width:1280,height:720});
   await page.goto(pathToFileURL(path.join(web,'index.html')).href);
   await page.setInputFiles('#config',{name:'events.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(config({...event,name:'校园音乐节暨迎新晚会'.repeat(3),event_date:''})))});
-  await print();await tear();await shot('desktop');
+  await print();
+  for(const [width,height] of [[1024,600],[1366,768],[1920,1080],[1280,720]]){
+   await page.setViewportSize({width,height});await checkPrinter();
+  }
+  assert(await page.evaluate(()=>{
+   const c=document.createElement("canvas");c.width=1088;c.height=1654;
+   const g=c.getContext("2d");g.drawImage(document.querySelector("#ticketArt"),0,0);
+   return !g.getImageData(810,770,260,26).data.some((v,i)=>i%4===0&&v>150);
+  }),"second title line leaves clearance above the seal");
+  await shot("printer");await tear();await shot('desktop');
   await page.click('#go');await page.waitForURL(event.form_url);
   await page.setViewportSize({width:1440,height:960});
   await page.emulateMedia({reducedMotion:"no-preference"});
   data=config({...event,banner_url:""});
   await page.goto(org);await page.waitForSelector("#fields");
   await page.mouse.move(262,308);await page.waitForTimeout(420);await shot("wide");
-  await print();await tear();
+  await print();await shot("wide-print");await tear();
   await page.mouse.move(805,242);await page.waitForTimeout(450);await shot("collectible");
-  await page.click("#turn");await page.waitForTimeout(800);await shot("wide-back");
+  assert(await page.isVisible("#ticketArt"));
   assert.deepEqual(errors,[]);console.log('WEB PASS',out);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
