@@ -3,17 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#132343">
+<meta name="theme-color" content="#060922">
 <meta name="referrer" content="no-referrer">
 <title>LotteryStudio · 纪念票根</title>
-<link rel="stylesheet" href="press.css?v=0.3.9">
+<link rel="stylesheet" href="press.css?v=0.4.0">
 <script defer src="vendor/qrcode.js"></script>
-<script defer src="credential.js?v=0.3.9"></script>
-<script defer src="ticket.js?v=0.3.9"></script>
-<script defer src="app.js?v=0.3.9"></script>
+<script defer src="credential.js?v=0.4.0"></script>
+<script defer src="ticket.js?v=0.4.0"></script>
+<script defer src="sky.js?v=0.4.0"></script>
+<script defer src="app.js?v=0.4.0"></script>
+<script defer src="pass.js?v=0.4.0"></script>
 </head>
 <body data-phase="form">
-<div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<canvas id="night" aria-hidden="true"></canvas>
+<button type="button" id="motion" aria-pressed="false">暂停动效</button>
 <main>
   <div id="printer">
     <div class="face">
@@ -54,14 +57,30 @@
           </button>
           <p class="help">凭证含姓名和完整学工号，仅限粘贴至主办方问卷。</p>
         </div>
-        <div class="serial" aria-hidden="true"><b>LS</b><i></i> LOTTERYSTUDIO  0.3.9</div>
+        <div class="serial" aria-hidden="true"><b>LS</b><i></i> LOTTERYSTUDIO  0.4.0</div>
       </form>
     </section>
     <section id="result" hidden aria-label="纪念票根">
       <div class="stub" aria-hidden="true"></div>
       <div id="paper">
-        <img id="ticketArt" alt="纪念票根" draggable="false" aria-describedby="details">
+        <div id="tilt">
+          <div id="spin">
+            <div id="front" class="side">
+              <div class="printLayer">
+                <img id="ticketArt" alt="纪念票根" draggable="false" aria-describedby="details">
+                <div id="foil" aria-hidden="true"></div>
+                <div class="holo" aria-hidden="true"></div>
+              </div>
+              <div class="curl" aria-hidden="true"></div>
+            </div>
+            <div id="reverse" class="side" aria-hidden="true">
+              <canvas id="verso" width="1088" height="1654" role="img" aria-label="票根背面，星芒纪念章" aria-describedby="details"></canvas>
+              <div class="holo" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
         <button id="tear" type="button" aria-label="撕下纪念票根" aria-describedby="details" disabled></button>
+        <button type="button" id="corner" aria-label="拖动右上角或点按撕下票根"></button>
       </div>
       <div id="details" class="sr"><span id="title"></span> 幸运号码 <span id="number"></span> 备用识别码 <span id="suffix"></span> <span id="person"></span></div>
     </section>
@@ -85,7 +104,8 @@
       <a id="manual" target="_blank" rel="noreferrer">手动复制后打开问卷 →</a>
     </div>
     <div class="tools">
-      <button id="save" type="button">保存票根</button>
+      <button id="turn" type="button" aria-label="翻看票根背面">翻背面</button>
+      <button id="save" type="button" title="保存带兑奖码的正面">保存票根</button>
       <button id="go" type="button">复制并前往问卷 →</button>
     </div>
     <p id="saveState" role="status"></p>

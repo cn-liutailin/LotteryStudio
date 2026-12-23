@@ -1,7 +1,7 @@
 "use strict";
 // One high-resolution print master for the physical animation, screenshots and PNG download.
 const TicketArt=(()=>{
-  const ink="#162c50", red="#c84a29", muted="#506076", cream="#fffaeb";
+  const ink="#162c50", cream="#fffaeb";
   const sans='"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif';
   const mono='"Cascadia Mono",Consolas,"Courier New",monospace';
   function random(seed) {
@@ -149,9 +149,96 @@ const TicketArt=(()=>{
     if(image)g.drawImage(image,0,0);
     else{landscape(g,c.height,"welcome");grain(g,c.height,19)}
   }
+  const H=BANNER_H+1042, tau=Math.PI*2;
+  function metal(g,x,y,w,h,colors=["#9e6431","#ffdf8f","#fffde7","#d69a4c","#fff3bc","#ffe192","#af6d34"]){
+    const grad=g.createLinearGradient(x,y,x+w,y+h);
+    colors.forEach((c,i)=>grad.addColorStop(i/(colors.length-1),c));
+    return grad;
+  }
+  // Engraved rosettes and a faceted compass underneath the live diffraction layer.
+  function seal(g,x,y,r){
+    const {circle,star,line,text}=kit(g);
+    g.save();g.translate(x,y);g.scale(r/100,r/100);g.rotate(-.22);
+    const prism=metal(g,-70,-60,156,135,["#fefcd0","#fb9dee","#b6aeff","#c8fff8","#94dfef","#fff7be","#ff9cf6","#ad89ff"]);
+    circle(0,0,100,"#050921");circle(0,0,98,prism);
+    for(let i=0;i<84;i++){
+      const a=tau*i/84;
+      line(Math.sin(a)*82,Math.cos(a)*82,Math.sin(a)*96,Math.cos(a)*96,i%3?"#fff9":"#35296689",1.3);
+    }
+    circle(0,0,82,"#2a235d");circle(0,0,79,prism);
+    for(let i=0;i<36;i++){
+      g.beginPath();g.ellipse(0,0,73,42,i*tau/36,0,tau);
+      g.strokeStyle="#44367d70";g.lineWidth=.95;g.stroke();
+    }
+    star(0,0,77,"#221a58");star(0,0,58,prism);star(0,0,30,"#fffdeb");
+    star(41,-37,10,"#221a58");star(-41,37,10,"#221a58");
+    g.restore();
+  }
+  function lettering(g,title,cy,foil){
+    const chars=Array.from(title),lines=chars.length>12?2:1,per=Math.ceil(chars.length/lines);
+    const fs=Math.min(lines===1?92:72,Math.floor(955/per));
+    for(let i=0;i<lines;i++){
+      const label=chars.slice(i*per,(i+1)*per).join("").trim();
+      kit(g).text(label,W/2,cy+(i-(lines-1)/2)*(fs+12),fs,foil,965,900,sans,"center");
+    }
+  }
+  function nightStock(g,top){
+    const {rect}=kit(g);
+    rect(0,top,W,H-top,metal(g,0,top,W,H-top,["#11142f","#28244d","#10152e","#202a51"]));
+    for(let i=0;i<53;i++){
+      g.beginPath();
+      for(let x=0;x<=W;x+=8)g.lineTo(x,top+98+i*9+Math.sin(x*.006+i*.072)*56);
+      g.strokeStyle="rgba(157,168,246,.09)";g.lineWidth=1;g.stroke();
+    }
+    grain(g,H-top,17,top);
+  }
+  function reverse(name,when,number){
+    const c=document.getElementById("verso");
+    c.width=W;c.height=H;
+    const g=c.getContext("2d"),{text,line,circle,star}=kit(g),rnd=random(number);
+    nightStock(g,0);
+    const gold=metal(g,0,0,W,H*.4),prism=metal(g,0,0,W,H,["#fff6ca","#f9adca","#a8c4ff","#8de7f7","#ffdb95","#e7b7ff"]);
+    const center=(s,y,px,color=gold,font=mono)=>text(s,W/2,y,px,color,930,750,font,"center");
+    for(const inset of [36,49]){
+      g.strokeStyle=gold;g.lineWidth=inset===36?3:1;g.strokeRect(inset,inset,W-2*inset,H-2*inset);
+    }
+    for(let i=0;i<215;i++){
+      const x=70+rnd()*950,y=250+rnd()*885;
+      if(i%10===0)star(x,y,7+rnd()*10,gold);
+      else circle(x,y,1+rnd()*2,"#d4e5ffbb");
+    }
+    center("L O T T E R Y    /    S T U D I O",139,34);
+    center("S O U V E N I R     P A S S",214,28,"#e0d7f6");
+    g.save();g.translate(W/2,703);
+    for(let i=0;i<136;i++){
+      g.beginPath();g.ellipse(0,0,400+35*Math.sin(i*tau/17),186,i*tau/136,0,tau);
+      g.lineWidth=1.6;g.strokeStyle=prism;g.globalAlpha=.65;g.stroke();
+    }
+    g.globalAlpha=1;
+    for(let i=0;i<72;i++){
+      g.rotate(tau/72);line(0,441,0,i%6?450:464,gold,2);
+    }
+    g.restore();
+    seal(g,544,703,161);
+    lettering(g,name,1280,metal(g,100,1200,900,100));
+    center(when+"   /   "+number,1414,39,"#f3d698");
+    center("此 刻 留 念",1530,35,"#fff1cb",sans);
+    cutPaper(g);
+  }
+  function cutPaper(g){
+    const {circle}=kit(g);
+    g.save();g.globalCompositeOperation="destination-out";
+    for(const x of [0,W])circle(x,1017,35,"#000");
+    for(const y of [0,H]){
+      g.beginPath();g.moveTo(0,y);
+      for(let x=0;x<W;x+=32){g.lineTo(x+16,y===0?14:H-14);g.lineTo(x+32,y)}
+      g.fill();
+    }
+    g.restore();
+  }
+
   function print(event,data,qr,image=null) {
     const canvas=document.createElement("canvas");
-    const H=BANNER_H+1042;
     canvas.width=W;canvas.height=H;
     const g=canvas.getContext("2d");
     const {line,rect,circle,star,text}=kit(g);
@@ -176,59 +263,42 @@ const TicketArt=(()=>{
       text("C A M P U S    ✦    "+when.slice(0,4),60,520,36,cream,585,700,mono);
       g.restore();
     }
-    grain(g,H-BANNER_H,12,BANNER_H);
-    for(let i=0;i<3;i++)rect(0,BANNER_H+i*6,W,6,["#e65639","#fc9456","#f6ca75"][i]);
-    // Preserve the original 1080-wide ticket body without scaling any QR modules.
-    const dy=BANNER_H-470;
-    g.save();g.translate((W-1080)/2,dy);
-    const chars=Array.from(event.name);
-    const lines=chars.length>12?2:1;
-    const per=Math.ceil(chars.length/lines);
-    const fs=Math.min(lines===1?94:73,Math.floor(960/per));
-    for(let i=0;i<lines;i++){
-      const label=chars.slice(i*per,(i+1)*per).join("").trim();
-      text(label,540,615+(i-(lines-1)/2)*(fs+14),fs,ink,965,900,sans,"center");
-    }
-    line(57,779,224,779,red,3);line(856,779,1023,779,red,3);
-    for(const x of [260,820])star(x,779,19,red);
-    text((dated?"活动日期":"领票日期")+"   /   "+when,540,780,43,red,490,800,sans,"center");
-    const cut=875;
-    g.setLineDash([17,12]);line(39,cut,1041,cut,"#8b8c88",3);g.setLineDash([]);
-    text("持票人    /    HOLDER",60,950,31,muted,465,700);
-    text(shown,58,1025,61,ink,458,850);
-    text(masked,60,1098,43,muted,468,700,mono);
-    line(60,1153,510,1153,"#c8bfa9",2);
-    text("幸运号码    /    NO.",60,1206,33,muted,463,700);
-    text(number,57,1277,70,ink,478,900,mono);
-    text("备用识别码   "+data.suffix,60,1340,36,muted,470,700);
+    nightStock(g,BANNER_H);
+    const gold=metal(g,38,701,1000,115);
+    rect(0,BANNER_H,W,7,gold);
+    const stamp=document.createElement("canvas");
+    stamp.width=W;stamp.height=202;
+    const type=stamp.getContext("2d");
+    lettering(type,event.name,101,metal(type,24,40,1040,124));
+    g.save();g.shadowOffsetY=5;g.shadowBlur=3;g.shadowColor="#05061c";g.drawImage(stamp,0,650);g.restore();
+    document.getElementById("foil").style.setProperty("--letters","url("+stamp.toDataURL()+")");
+    line(60,875,757,875,"#bcab8e99",2);
+    star(80,931,17,"#ffda93");
+    text((dated?"活动日期":"领票日期")+"   /   "+when,127,932,43,"#ffdda0",630,700);
+    seal(g,934,902,104);
+    g.setLineDash([17,12]);line(39,1017,1049,1017,"#e9d6b890",3);g.setLineDash([]);
+    const white="#fff5da",dim="#cbcfe7";
+    text("持票人    /    HOLDER",60,1092,31,dim,465,700);
+    text(shown,58,1167,61,white,458,850);
+    text(masked,60,1240,43,dim,468,700,mono);
+    line(60,1295,510,1295,"#adbaf366",2);
+    text("幸运号码    /    NO.",60,1348,33,dim,463,700);
+    text(number,57,1419,70,gold,478,900,mono);
+    text("备用识别码   "+data.suffix,60,1482,36,dim,470,700);
     if(qr){
-      // Keep whole modules and a white quiet zone. Do not resample the QR.
       const unit=Math.floor(444/(qr.getModuleCount()+8)),size=(qr.getModuleCount()+8)*unit;
-      const ox=Math.floor(800-size/2),oy=Math.floor(1130-size/2);
-      rect(578,908,444,444,"#fff");
+      const ox=Math.floor(804-size/2),oy=Math.floor(1272-size/2);
+      rect(582,1050,444,444,"#fff");
       for(let y=0;y<qr.getModuleCount();y++)for(let x=0;x<qr.getModuleCount();x++){
         if(qr.isDark(y,x))rect(ox+(x+4)*unit,oy+(y+4)*unit,unit,unit,"#10192b");
       }
-    }else text("请手动查号",800,1130,47,ink,400,700,sans,"center");
-    line(60,1388,1020,1388,"#b3afa1",3);
-    text("兑奖请出示本票根与本人校园卡",60,1440,35,ink,637,700);
-    g.save();g.translate(868,1437);g.rotate(-.083);
-    g.strokeStyle=red;g.lineWidth=3;
-    for(const inset of [0,8]){
-      g.beginPath();g.ellipse(0,0,154-inset,47-inset,0,0,Math.PI*2);g.stroke();
-    }
-    for(const dx of [-109,109])star(dx,0,12,red);
-    text("星 光 留 念",0,0,34,red,185,900,sans,"center");
-    g.restore();
-    g.restore();
-    // Die-cut edges and the two inward notches are transparent in the saved image.
-    g.globalCompositeOperation="destination-out";
-    for(const x of [0,W])circle(x,cut+dy,35,"#000");
-    for(const y of [0,H]){
-      g.beginPath();g.moveTo(0,y);
-      for(let x=0;x<W;x+=32){g.lineTo(x+16,y===0?14:H-14);g.lineTo(x+32,y)}
-      g.fill();
-    }
+    }else text("请手动查号",804,1272,47,white,400,700,sans,"center");
+    line(60,1530,1024,1530,"#bcab8e99",2);
+    text("兑奖请出示本票根与本人校园卡",60,1582,35,white,637,700);
+    text("LS   ✦   "+when.slice(0,4),1026,1582,33,gold,280,800,mono,"right");
+    cutPaper(g);
+    reverse(event.name,when,number);
+
     return canvas.toDataURL("image/png");
   }
   return {banner,cropBanner,print};

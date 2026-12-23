@@ -95,7 +95,7 @@ el("form").oninput=ev=>{
   el("err").textContent="";
   if(ev.target!==el("verified")) el("verified").checked=false;
 };
-const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+
 let playing=null, timer=0, audio=null, sound=false, phase="form";
 function phaseTo(next,label){
   phase=next;
@@ -104,7 +104,7 @@ function phaseTo(next,label){
 }
 function step(ms,fn){
   clearTimeout(timer);
-  if(reduced.matches)fn();
+  if(NightSky.quiet)fn();
   else timer=setTimeout(fn,ms);
 }
 function say(message){
@@ -158,11 +158,11 @@ function showTicket(){
   el("clue").textContent="正在打印…";
   phaseTo("printing","PRINT");
   say("正在打印纪念票根");
-  if(!reduced.matches)foley("motor");
+  if(!NightSky.quiet)foley("motor");
   step(1970,()=>{
     phaseTo("attached","TEAR");
     el("pull").disabled=el("tear").disabled=false;
-    el("clue").textContent="点击撕下纪念票根";
+    el("clue").textContent="拖动右上角或点击撕下";
     say("打印完成，点击票根撕下");
     focusOn("tear");
   });
@@ -170,6 +170,7 @@ function showTicket(){
 function detach(){
   if(phase!=="attached") return;
   phaseTo("tearing","DONE");
+  NightSky.burst(.78,.15);
   el("tear").disabled=el("pull").disabled=true;
   el("prompt").hidden=true;
   el("sound").disabled=true;
@@ -178,7 +179,7 @@ function detach(){
     phaseTo("free","DONE");
     el("tear").hidden=true;
     el("actions").hidden=false;
-    say("票根已撕下，可以保存。"+el("next").textContent);
+    say("票根已撕下，点按或横滑可翻面。"+el("next").textContent);
     focusOn("copy");
   });
 }
@@ -215,7 +216,7 @@ el("form").onsubmit=async ev=>{
     if(img.decode)await img.decode();
     if(Lottery.status(e)!=="开放报名")throw Error("报名已截止，请联系工作人员。");
     el("manual").href=e.form_url;
-    el("saveState").textContent=code?"请保存票根或截图，兑奖时出示。":"二维码未生成，请保存票根，兑奖时可手动查号。";
+    el("saveState").textContent=code?"点按或横滑翻面，保存票根可下载带兑奖码的正面。":"二维码未生成，请保存票根，兑奖时可手动查号。";
     document.activeElement?.blur();
     window.scrollTo(0,0);
     el("start").hidden=true;
@@ -234,6 +235,7 @@ el("form").onsubmit=async ev=>{
   }
 };
 el("back").onclick=()=>{
+  Pass.reset();
   clearTimeout(timer);
   ticket=null;
   copied=false;
@@ -295,7 +297,7 @@ el("go").onclick=()=>{
 el("copy").onclick=()=>copy(false);
 el("save").onclick=()=>{
   if(phase!=="free"||!ticket)return;
-  el("saveState").textContent="如未弹出下载，请长按上方票根保存。";
+  el("saveState").textContent="如未弹出下载，请长按票根正面保存。";
   download(el("ticketArt").src,current().id+"_"+ticket.credential.ticket+".png");
 };
 TicketArt.banner();
