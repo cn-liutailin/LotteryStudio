@@ -6,16 +6,16 @@
 <meta name="theme-color" content="#090e19">
 <meta name="referrer" content="no-referrer">
 <title>LotteryStudio · 纪念票根</title>
-<link rel="stylesheet" href="press.css?v=0.4.1">
+<link rel="stylesheet" href="press.css?v=0.4.2">
 <script defer src="vendor/qrcode.js"></script>
-<script defer src="credential.js?v=0.4.1"></script>
-<script defer src="ticket.js?v=0.4.1"></script>
-<script defer src="sky.js?v=0.4.1"></script>
-<script defer src="app.js?v=0.4.1"></script>
-<script defer src="pass.js?v=0.4.1"></script>
+<script defer src="credential.js?v=0.4.2"></script>
+<script defer src="ticket.js?v=0.4.2"></script>
+<script defer src="sky.js?v=0.4.2"></script>
+<script defer src="app.js?v=0.4.2"></script>
+<script defer src="pass.js?v=0.4.2"></script>
 </head>
 <body data-phase="form">
-<div id="rays" aria-hidden="true"></div>
+<canvas id="rays" aria-hidden="true"></canvas>
 <main>
   <div id="printer">
     <div class="face">
@@ -61,9 +61,11 @@
     <section id="result" hidden aria-label="纪念票根">
       <div class="stub" aria-hidden="true"></div>
       <div id="paper">
-        <img id="ticketArt" alt="纪念票根" draggable="false" aria-describedby="details">
-        <div id="foil" aria-hidden="true"></div>
-        <div class="holo" aria-hidden="true"></div>
+        <div id="tilt">
+          <img id="ticketArt" alt="纪念票根" draggable="false" aria-describedby="details">
+          <div id="foil" aria-hidden="true"></div>
+          <div class="holo" aria-hidden="true"></div>
+        </div>
         <button id="tear" type="button" aria-label="撕下纪念票根" aria-describedby="details" disabled></button>
       </div>
       <div id="details" class="sr"><span id="title"></span> 幸运号码 <span id="number"></span> 备用识别码 <span id="suffix"></span> <span id="person"></span></div>

@@ -174,15 +174,26 @@ const TicketArt=(()=>{
     star(41,-37,10,"#221a58");star(-41,37,10,"#221a58");
     g.restore();
   }
-  function lettering(g,title,cy,foil){
-    const chars=Array.from(title);
-    // Allow the top line to run full width. Keep line two clear of the foil seal.
-    const split=chars.length>12?Math.round(chars.length*.56):chars.length;
-    const rows=[chars.slice(0,split),chars.slice(split)].filter(row=>row.length);
-    const size=Math.min(rows.length===1?92:72,Math.floor(955/split));
+  // The event selector uses name. A saved print layout only applies to the same title.
+  function lettering(g,event,foil){
+    const title=event.name.trim();
+    const manual=String(event.ticket_title||title).split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    const flat=title.replace(/[\r\n]/g,"");
+    let rows=manual;
+    if(manual.length<2||manual.length>3||manual.join("")!==flat){
+      const chars=Array.from(flat);
+      const count=chars.length<=9?1:chars.length<=24?2:3;
+      rows=Array.from({length:count},(_,i)=>chars.slice(Math.ceil(i*chars.length/count),Math.ceil((i+1)*chars.length/count)).join("").trim());
+    }
+    const width=734;
+    g.font="900 100px "+sans;
+    const longest=Math.max(...rows.map(row=>g.measureText(row).width));
+    const size=Math.min([0,96,84,74][rows.length],Math.floor(width*100/Math.max(longest,1)));
+    const leading=Math.min(114,size*1.29);
+    const paint=kit(g);
     rows.forEach((row,i)=>{
-      const y=cy+(i-(rows.length-1)/2)*(size+12);
-      kit(g).text(row.join("").trim(),60,y,size,foil,i===0?964:744,900,sans);
+      const y=165+(i-(rows.length-1)/2)*leading;
+      paint.text(row,60,y,size,foil,width,900,sans);
     });
   }
   function nightStock(g,top){
@@ -230,22 +241,18 @@ const TicketArt=(()=>{
       text("S O U V E N I R    /    T I C K E T",130,140,31,"#ffe2a7",540,800,mono);
       g.shadowColor="#13244fa6";g.shadowBlur=12;g.shadowOffsetY=4;
       text("活 动 纪 念 票",54,278,83,cream,594,900);
-      text("C A M P U S    ✦    "+when.slice(0,4),60,520,36,cream,585,700,mono);
       g.restore();
     }
     nightStock(g,BANNER_H);
     const gold=metal(g,38,701,1000,115);
     rect(0,BANNER_H,W,7,gold);
     const stamp=document.createElement("canvas");
-    stamp.width=W;stamp.height=202;
+    stamp.width=W;stamp.height=330;
     const type=stamp.getContext("2d");
-    lettering(type,event.name,101,metal(type,24,40,1040,124));
+    lettering(type,event,metal(type,20,42,755,156));
     g.save();g.shadowOffsetY=5;g.shadowBlur=3;g.shadowColor="#05061c";g.drawImage(stamp,0,650);g.restore();
     document.getElementById("foil").style.setProperty("--letters","url("+stamp.toDataURL()+")");
-    line(60,875,757,875,"#bcab8e99",2);
-    star(80,931,17,"#ffda93");
-    text((dated?"活动日期":"领票日期")+"   /   "+when,127,932,43,"#ffdda0",630,700);
-    seal(g,934,902,104);
+    seal(g,934,815,104);
     g.setLineDash([17,12]);line(39,1017,1049,1017,"#e9d6b890",3);g.setLineDash([]);
     const white="#fff5da",dim="#cbcfe7";
     text("持票人    /    HOLDER",60,1092,31,dim,465,700);
@@ -265,7 +272,7 @@ const TicketArt=(()=>{
     }else text("请手动查号",804,1272,47,white,400,700,sans,"center");
     line(60,1530,1024,1530,"#bcab8e99",2);
     text("兑奖请出示本票根与本人校园卡",60,1582,35,white,637,700);
-    text("LS   ✦   "+when.slice(0,4),1026,1582,33,gold,280,800,mono,"right");
+    text(when,1026,1582,39,"#ffe2a2",295,800,mono,"right");
     cutPaper(g);
 
     return canvas.toDataURL("image/png");

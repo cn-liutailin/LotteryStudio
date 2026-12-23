@@ -22,24 +22,30 @@ func run():
 	main.muted=true
 	check(main.active==null and main.mode=="setup","empty workbench")
 	var fields=main.body.find_children("*","LineEdit",true,false)
-	check(fields.size()==7 and fields[0].text=="" and fields[2].text=="" and fields[3].text=="","no fabricated event")
+	var title=main.body.find_child("EventTitle",true,false)
+	check(fields.size()==6 and title.text=="" and fields[1].text=="" and fields[2].text=="","no fabricated event")
 	var cfg:=event_template()
 	cfg.id="GALA-TEST"
-	cfg.name="校园星光音乐节"
+	var manual:="“活力北青”总结表彰大会\n暨新年文艺晚会"
+	cfg.name=manual.replace("\n","")
 	cfg.event_date="2026-12-31"
 	cfg.banner_url="https://images.example.org/gala.png?size=1600&v=2"
-	var values:=[cfg.name,cfg.id,cfg.form_url,cfg.banner_url,cfg.event_date,cfg.start,cfg.end]
+	var values:=[cfg.id,cfg.form_url,cfg.banner_url,cfg.event_date,cfg.start,cfg.end]
 	for i in values.size(): fields[i].text=values[i]
 	var save=main.body.find_children("*","Button",true,false)[0]
 	check(save.text=="保存活动","create event button")
-	fields[3].text="http://images.example.org/banner.png"
+	title.text="一\n二\n三\n四"
+	save.pressed.emit()
+	check(main.active==null and main.note.text.contains("3 行"),"reject excess ticket lines")
+	title.text=manual
+	fields[2].text="http://images.example.org/banner.png"
 	save.pressed.emit()
 	check(main.active==null and main.note.text.contains("横幅"),"invalid banner URL blocked")
-	fields[3].text="  "+cfg.banner_url+"  "
-	fields[4].text="31/12/2026"
+	fields[2].text="  "+cfg.banner_url+"  "
+	fields[3].text="31/12/2026"
 	save.pressed.emit()
 	check(main.active==null and main.note.text.contains("活动日期"),"invalid event date blocked")
-	fields[4].text=cfg.event_date
+	fields[3].text=cfg.event_date
 	save.pressed.emit()
 	check(main.active!=null and main.mode=="live" and main.section==1,"create through form")
 	check(main.active.config.prizes==main.Core.default_round_prizes(),"three rounds by default")
@@ -61,8 +67,13 @@ func run():
 	var exported=JSON.parse_string(FileAccess.get_file_as_string(base.path_join("events.json")))
 	check(exported.events.size()==1 and exported.events[0].event_date==cfg.event_date and not exported.events[0].has("prizes"),"only public config exported")
 	check(exported.events[0].banner_url==cfg.banner_url,"event banner survives storage and export")
+	check(exported.events[0].name==cfg.name and exported.events[0].ticket_title==manual,"ticket breaks survive export with flat event name")
+	check(main.id_names[cfg.id]==cfg.name and main.body.find_child("EventTitle",true,false).text==manual,"list and editor have distinct formats")
 	var edit_fields=main.body.find_children("*","LineEdit",true,false)
-	check(edit_fields[3].text==cfg.banner_url,"edit form restores the saved URL")
+	check(edit_fields[2].text==cfg.banner_url,"edit form restores the saved URL")
+	main.body.find_child("EventTitle",true,false).text=cfg.name
+	main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="保存活动")[0].pressed.emit()
+	check(not main.active.config.has("ticket_title"),"clearing a manual break removes old layout")
 	var people=main.Codec.demo_people(1000)
 	for person in people:
 		person.merge(main.Codec.identifiers(cfg.id,person.type,person.id),true)

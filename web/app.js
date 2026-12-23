@@ -50,16 +50,32 @@ function unavailable(message){
   el("notice").hidden=false;
   el("notice").textContent=message;
 }
+// Keep the native selector readable in one line, including on narrow phones.
+const measure=document.createElement("canvas").getContext("2d");
+function fitEventName(){
+  const select=el("event"),label=select.selectedOptions[0]?.text;
+  if(!select.clientWidth||!label)return;
+  const css=getComputedStyle(select);
+  const width=select.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-4;
+  measure.font=css.fontWeight+" 16px "+css.fontFamily;
+  const natural=measure.measureText(label).width;
+  select.style.fontSize=Math.max(13,Math.min(16,Math.floor(160*width/natural)/10))+"px";
+  select.title=label;
+}
+if("ResizeObserver" in window)new ResizeObserver(fitEventName).observe(el("event"));
+else addEventListener("resize",fitEventName);
+
 function configure(config){
   list=Lottery.events(config);
   if(!list.length)return unavailable("暂无开放活动，请等待主办方通知。");
   const id=new URLSearchParams(location.search).get("event");
   const selected=id!==null?list.find(e=>e.id===id):list.find(e=>Lottery.status(e)==="开放报名")||list[0];
   if(!selected)return unavailable("找不到本场活动，请重新扫描主办方提供的二维码。");
-  el("event").replaceChildren(...list.map(e=>new Option(e.name,e.id)));
+  el("event").replaceChildren(...list.map(e=>new Option(e.name.replace(/[\r\n]/g,""),e.id)));
   el("event").value=selected.id;
   el("event").disabled=el("fields").hidden=false;
   el("local").hidden=el("notice").hidden=true;
+  fitEventName();
   selectBanner();
   refresh();
   setInterval(refresh,10000);
@@ -90,7 +106,7 @@ function refresh(){
   el("state").textContent=state+"  ·  "+(soon?e.start:e.end).slice(0,16)+(soon?" 开始":" 截止")+"（北京时间）";
   el("issue").disabled=busy||state!=="开放报名";
 }
-el("event").onchange=()=>{el("verified").checked=false;selectBanner();refresh()};
+el("event").onchange=()=>{el("verified").checked=false;fitEventName();selectBanner();refresh()};
 el("form").oninput=ev=>{
   el("err").textContent="";
   if(ev.target!==el("verified")) el("verified").checked=false;

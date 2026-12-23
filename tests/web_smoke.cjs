@@ -38,6 +38,14 @@ const config=(...events)=>({v:1,events});
    if(window.deny)throw Error('denied');
    window.copied=text;
   }}}));
+  await page.addInitScript(()=>{
+   const draw=CanvasRenderingContext2D.prototype.fillText;
+   window.labels=[];
+   CanvasRenderingContext2D.prototype.fillText=function(value,x,y,...rest){
+    if(this.canvas.width===1088)window.labels.push([value,x,y,this.canvas.height]);
+    return draw.call(this,value,x,y,...rest);
+   };
+  });
   const shot=async name=>page.screenshot({path:path.join(out,name+'.png'),fullPage:true});
   const disabled=async suffix=>{
    await page.goto(org+'/'+suffix);
@@ -58,8 +66,8 @@ const config=(...events)=>({v:1,events});
     g.bezierCurveTo(640,160+i*23,790,1210-i*14,1650,250+i*25);g.stroke();
    }
    g.fillStyle='#ffeba8';g.font='bold 40px sans-serif';g.fillText('C A M P U S    /    L I V E     +     2 0 2 6',92,140);
-   g.font='bold 152px sans-serif';g.fillText('星光音乐节',78,353);
-   g.font='bold 44px sans-serif';g.fillText('12.31    ✦    STARLIGHT FESTIVAL',92,446);
+   g.font='bold 152px sans-serif';g.fillText('活力北青',78,353);
+   g.font='bold 44px sans-serif';g.fillText('12.31    ✦    NEW YEAR GALA',92,446);
    return c.toDataURL().split(',')[1];
   }),'base64');
   data=config({...event,id:'STUDIO-DEMO'},{...event,status:'draft'});await disabled('');
@@ -71,7 +79,13 @@ const config=(...events)=>({v:1,events});
   await page.waitForFunction(()=>document.querySelector('#scene').height===612);
   assert.equal(await page.locator('#motion,.serial,#corner,#reverse,#turn,#spin,.curl').count(),0);
   assert(await page.evaluate(()=>[...document.querySelectorAll("#form,#scene,#form input,#event,#issue")].every(e=>getComputedStyle(e).borderRadius==="0px")));
-  assert(await page.evaluate(()=>document.querySelector("#rays").getAnimations({subtree:true}).length>0));
+  assert.equal(await page.locator('#event option:checked').textContent(),event.name.replace(/[\r\n]/g,""));
+  assert(await page.locator("#form").evaluate(e=>getComputedStyle(e).maskImage.includes("conic-gradient")));
+  const sample=()=>page.locator("#rays").evaluate(c=>c.toDataURL("image/jpeg",.35));
+  const idle=await sample();
+  await page.mouse.move(11,169);await page.waitForTimeout(90);
+  assert(idle!==await sample(),"active particles respond");
+  await page.mouse.click(15,419);
   const checkPrinter=async()=>{
    const geometry=await page.evaluate(()=>{
     const box=s=>document.querySelector(s).getBoundingClientRect();
@@ -80,6 +94,11 @@ const config=(...events)=>({v:1,events});
    });
    assert(geometry.every(Boolean),"printer branding, display and round sound button fit");
   };
+  if(event.ticket_title)assert(await page.locator("#event").evaluate(select=>{
+   const css=getComputedStyle(select),g=document.createElement("canvas").getContext("2d");
+   g.font=css.fontWeight+" "+css.fontSize+" "+css.fontFamily;
+   return css.whiteSpace==="nowrap"&&g.measureText(select.title).width<=select.clientWidth-parseInt(css.paddingLeft)-parseInt(css.paddingRight);
+  }),"sample title fits on one line");
   await shot('form');
   const print=async()=>{
    assert(!await page.isVisible('#printer'));
@@ -96,10 +115,19 @@ const config=(...events)=>({v:1,events});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   };
   await print();await shot('printing');await tear();await shot('free');
+  const labels=await page.evaluate(()=>window.labels);
+  if(event.ticket_title)assert.deepEqual(labels.filter(l=>l[3]===330).map(l=>l[0]),event.ticket_title.split("\n"));
+  assert(labels.some(l=>l[0]===event.event_date.replaceAll("-",".")&&l[1]===1026&&l[2]===1582));
+  assert(!labels.some(l=>/领票日期|活动日期|^LS\s/.test(l[0])));
   const paper=page.locator('#paper');
   const rect=await paper.boundingBox(),x=rect.x+rect.width*.51,y=rect.y+rect.height*.5;
   await page.mouse.move(x+56,y-82);await page.waitForTimeout(350);
   assert(await paper.evaluate(p=>p.style.getPropertyValue('--lx')!==""));
+  const tilt=page.locator("#tilt");
+  const facing=()=>tilt.evaluate(t=>new DOMMatrix(getComputedStyle(t).transform).m33);
+  assert(await facing()<.999&&await facing()>.94,"bounded tilt on hover");
+  await page.mouse.move(rect.x+rect.width-16,rect.y+40);
+  await page.waitForTimeout(150);await shot("tilted");
   // Both the downloaded file and the live title use this left-aligned print master.
   const left=await page.evaluate(()=>{
    const img=document.querySelector("#ticketArt"),c=document.createElement("canvas");
@@ -114,7 +142,9 @@ const config=(...events)=>({v:1,events});
   await page.mouse.move(x+62,y);await page.mouse.down();await page.mouse.move(x-63,y,{steps:6});await page.mouse.up();
   await page.tap("#ticketArt");
   assert(await page.isVisible("#ticketArt")&&await page.isVisible("#copy"));
-  assert(await paper.evaluate(p=>getComputedStyle(p).transform==="none"));
+  assert(await facing()>.94,"tap and swipe never turn over");
+  await page.mouse.move(5,5);await page.waitForTimeout(430);
+  assert.equal(await facing(),1,"returns to flat");
   const inspect=()=>page.evaluate(()=>{
    const img=document.querySelector('#ticketArt'),c=document.createElement('canvas');
    c.width=img.naturalWidth;c.height=img.naturalHeight;
@@ -143,7 +173,9 @@ const config=(...events)=>({v:1,events});
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.setViewportSize({width:320,height:568});await page.evaluate(()=>window.deny=true);
   await print();await tear();await shot('small');
-  assert(await page.evaluate(()=>document.querySelector("#rays").getAnimations({subtree:true}).length===0));
+  const quiet=await sample();
+  await page.mouse.move(85,180);await page.waitForTimeout(120);
+  assert(quiet===await sample()&&await facing()===1,"reduced motion");
   await page.click('#copy');
   assert(await page.isVisible('#fallback'));assert.equal(JSON.parse(await page.inputValue('#json')).ticket,c.ticket);
   await page.setViewportSize({width:390,height:844});
@@ -177,8 +209,10 @@ const config=(...events)=>({v:1,events});
   assert(await page.evaluate(()=>{
    const c=document.createElement("canvas");c.width=1088;c.height=1654;
    const g=c.getContext("2d");g.drawImage(document.querySelector("#ticketArt"),0,0);
-   return !g.getImageData(810,770,260,26).data.some((v,i)=>i%4===0&&v>150);
-  }),"second title line leaves clearance above the seal");
+   return !g.getImageData(799,680,27,265).data.some((v,i)=>i%4===0&&v>150);
+  }),"long title leaves clearance beside the seal");
+  const date=new Date(JSON.parse(await page.inputValue('#json')).ts+8*3600000).toISOString().slice(0,10).replaceAll("-",".");
+  assert(await page.evaluate(d=>window.labels.some(l=>l[0]===d&&l[1]===1026&&l[2]===1582),date));
   await shot("printer");await tear();await shot('desktop');
   await page.click('#go');await page.waitForURL(event.form_url);
   await page.setViewportSize({width:1440,height:960});

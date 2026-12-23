@@ -180,13 +180,19 @@ func run():
 	check(main.prize==1 and main.body.find_child("PrizeChoice",true,false).selected==1 and main.active.storage.revision==rev,"Enter commits once without drawing")
 	main.show_section(1)
 	main.event_form(true)
-	var prizes=main.body.find_children("*","TextEdit",true,false)[0]
+	var prizes=main.body.find_child("PrizeLines",true,false)
 	check(prizes.editable and prizes.text.strip_edges()=="第一轮抽奖 | 10 | 10\n第二轮抽奖 | 10 | 10\n第三轮抽奖 | 10 | 10","three editable default prize rounds")
-	var title=main.body.find_children("*","LineEdit",true,false)[0]
-	title.text="迎新晚会 - 未保存"
+	var title=main.body.find_child("EventTitle",true,false)
+	title.text="迎新晚会"
+	title.grab_focus()
+	title.set_caret_column(4)
+	key(KEY_ENTER)
+	await settle()
+	check(title.text=="迎新晚会\n","Enter adds a line without submitting")
+	title.insert_text_at_caret("未保存")
 	root.size=Vector2i(440,490)
 	await settle()
-	check(title.text=="迎新晚会 - 未保存" and title.is_visible_in_tree(),"resize preserves new event title")
+	check(title.text=="迎新晚会\n未保存" and title.is_visible_in_tree(),"resize preserves new event title")
 	fit("event form")
 	main.section_picker.open_list()
 	await settle()

@@ -1182,13 +1182,24 @@ func event_form(fresh:bool,panel=null):
 		cfg.start=today+" 17:00:00"
 		cfg.end=today+" 20:00:00"
 	label(panel,"创建正式活动" if fresh else "编辑当前活动",20)
-	var namebox:=form_row(panel,"活动名称",cfg.name,"例如  校园迎新晚会")
+	var title_row:=line(panel)
+	label(title_row,"活动名称",15,MUTED).custom_minimum_size.x=95
+	var namebox:=TextEdit.new()
+	namebox.name="EventTitle"
+	namebox.accessibility_name="活动名称，按 Enter 设置票根换行"
+	muted_box(namebox)
+	namebox.wrap_mode=TextEdit.LINE_WRAPPING_NONE
+	namebox.custom_minimum_size.y=96
+	namebox.placeholder_text="例如  校园迎新晚会"
+	namebox.text=cfg.get("ticket_title",cfg.name)
+	mount(title_row,namebox,true)
+	hint(panel,"按 Enter 换行或粘贴多行标题，最多 3 行，共 36 字。票根保留换行，活动列表显示为一行。")
 	var idbox:=form_row(panel,"活动 ID",cfg.id)
 	idbox.editable=fresh
 	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…")
 	var banner:=form_row(panel,"票根横幅",cfg.get("banner_url",""),"选填  https://…  图片直链")
 	hint(panel,"横幅建议 1600 × 900，图床需允许跨域读取。留空使用默认插画。")
-	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则票根印领票日期")
+	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则右下角印领票日期")
 	var start:=form_row(panel,"报名开始",cfg.start)
 	var end:=form_row(panel,"报名截止",cfg.end)
 	hint(panel,"时间统一使用北京时间。每行一个奖项，格式为「奖项名称 | 总名额 | 每轮人数 | 奖品名称」。每轮人数默认 10，奖品名称选填。")
@@ -1203,7 +1214,18 @@ func event_form(fresh:bool,panel=null):
 	var row:=flow(panel)
 	button(row,"保存活动",func():
 		cfg.id=idbox.text.strip_edges().to_upper()
-		cfg.name=namebox.text.strip_edges()
+		var lines:=PackedStringArray()
+		for raw in namebox.text.replace("\r","\n").split("\n",false):
+			var part:=raw.strip_edges()
+			if not part.is_empty():
+				lines.append(part)
+		if lines.size()>3:
+			notify("票根标题最多 3 行，请减少换行。",true)
+			return
+		cfg.name="".join(lines)
+		cfg.erase("ticket_title")
+		if lines.size()>1:
+			cfg.ticket_title="\n".join(lines)
 		cfg.form_url=url.text.strip_edges()
 		cfg.banner_url=banner.text.strip_edges()
 		cfg.event_date=datebox.text.strip_edges()
