@@ -1,4 +1,4 @@
-# LotteryStudio 0.4.3 正式版
+# LotteryStudio 0.4.4 正式版
 
 ## 启用领号页
 

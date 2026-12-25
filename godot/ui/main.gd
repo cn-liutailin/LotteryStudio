@@ -584,15 +584,6 @@ func _stage_badge():
 	stage_status.text="已黑屏" if view.black else status
 	stage_status.add_theme_color_override("font_color",DANGER if view.black else ACCENT)
 
-func _show_prize():
-	view.erase("recipients")
-	view.erase("qr")
-	view.mode="ready"
-	_stage_prize(prize)
-	view.hint="本奖项共 %d 个名额    ·    敬请期待"%active.config.prizes[prize].total
-	view.footer=active.config.name
-	show_section(0)
-
 func _preview(parent:BoxContainer):
 	var panel:=card(parent,true,Color.WHITE,13)
 	var top:=line(panel,8)
@@ -616,10 +607,9 @@ func _preview(parent:BoxContainer):
 		frame.custom_minimum_size.y=floorf(minf(frame.size.x*9/16,limit))
 	frame.resized.connect(fit)
 	var cues:=flow(panel,7)
+	cues.name="StageCues"
 	var standby:=button(cues,"待机",func():waiting();show_section(0))
 	var join:=button(cues,"介绍",show_join)
-	var intro:=button(cues,"介绍奖项",_show_prize)
-	intro.disabled=active.unpublished()
 	var spring:=mount(cues,Control.new(),true) as Control
 	spring.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var replay:=button(cues,"重播",func():display_round(selected_round,page))
@@ -629,10 +619,9 @@ func _preview(parent:BoxContainer):
 	skip.disabled=view.mode!="result"
 	skip.tooltip_text="F6  直接显示本页中奖名单"
 	if view.mode=="join": style_button(join,"subtle")
-	if view.mode=="ready":
-		style_button(standby if view.title==active.config.name else intro,"subtle")
+	if view.mode=="ready": style_button(standby,"subtle")
 	var cue_icons:=[]
-	for pair in [[standby,"display"],[join,"join"],[intro,"cup"],[replay,"replay"],[skip,"next"]]:
+	for pair in [[standby,"display"],[join,"join"],[replay,"replay"],[skip,"next"]]:
 		var action:Button=pair[0]
 		cue_icons.append(action_icon(action,pair[1],action.get_theme_color("font_color"),20))
 	var paged:bool=view.mode=="result" and not single_mode and active.rounds[selected_round].keys_drawn.size()>10
@@ -649,8 +638,8 @@ func _preview(parent:BoxContainer):
 		panel.add_theme_constant_override("separation",9 if height<740 else 12)
 		var room:float=width if parent.vertical else width-clampf(width*0.30,282,385)-16
 		var available:=room-35
-		for icon in cue_icons: icon.visible=available>=(660 if paged else 538)
-		spring.visible=available>=(519 if paged else 400)
+		for icon in cue_icons: icon.visible=available>=(550 if paged else 428)
+		spring.visible=available>=(436 if paged else 317)
 		for b in cues.get_children():
 			if b==spring: continue
 			b.add_theme_font_size_override("font_size",14 if width<980 else 15)

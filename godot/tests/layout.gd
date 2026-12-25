@@ -82,6 +82,9 @@ func run():
 	surface.notify_mouse_entered()
 	main.muted=true
 	await settle()
+	var cues=main.body.find_child("StageCues",true,false)
+	var actions=cues.get_children().filter(func(c):return c is Button).map(func(c):return c.text)
+	check(actions==["待机","介绍","重播","跳过动画"],"preview toolbar only contains live controls")
 	var one=main.body.find_child("OneNumber",true,false)
 	click(one.get_global_rect().get_center(),one)
 	await settle()
@@ -106,6 +109,7 @@ func run():
 	if OS.get_environment("LS_IMAGES")!="":
 		root.size=Vector2i(1280,720)
 		await settle()
+		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("controls.png"))
 		var preview=main.Stage.new()
 		preview.size=Vector2(1280,720)
 		preview.view=main.view.duplicate(true)
@@ -113,10 +117,6 @@ func run():
 		surface.add_child(preview)
 		await settle()
 		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("prize-stage.png"))
-		preview.view.mode="ready"
-		preview.view.hint="本奖项共 30 个名额    ·    敬请期待"
-		await settle()
-		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("prize-intro.png"))
 		preview.queue_free()
 		root.size=Vector2i(1320,810)
 		await settle()

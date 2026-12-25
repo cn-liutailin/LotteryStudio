@@ -82,9 +82,9 @@ func run():
 	main.show_section(0)
 	var titles:=["第一轮抽奖","第二轮抽奖","第三轮抽奖"]
 	for i in 3:
-		main.prize=i
-		main._show_prize()
-		check(main.view.title==titles[i] and main.view.item_name==items[i],"prize introduction shows optional item below award")
+		var before_choice=main.view.duplicate(true)
+		main.body.find_child("PrizeChoice",true,false).item_selected.emit(i)
+		check(main.prize==i and main.view==before_choice,"prize selection leaves the live stage unchanged")
 		check(main.active.draw(i,10),"draw ten")
 		main.charge()
 		main.show_section(0)
