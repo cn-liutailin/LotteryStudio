@@ -36,6 +36,19 @@ func _init():
 		expect(C.validate(token,s.config)=="","valid format "+kind)
 		legacy.append(C.participant(token))
 		mixed.rows.append(["2026-01-01 10:00:00",JSON.stringify(token)])
+	var survey=Importer.new()
+	if OS.get_name()=="Windows":
+		var path=work+"/问卷.csv"
+		var file=FileAccess.open(path,FileAccess.WRITE)
+		# GBK header and a quoted field containing a comma and escaped quotes.
+		file.store_buffer(PackedByteArray([204, 225, 189, 187, 180, 240, 190, 237, 202, 177, 188, 228, 44, 179, 233, 189, 177, 198, 190, 214, 164, 13, 10, 50, 48, 50, 54, 47, 49, 47, 49, 32, 49, 48, 58, 48, 48, 58, 48, 48, 44, 34, 123, 34, 34, 110, 97, 109, 101, 34, 34, 58, 34, 34, 188, 215, 44, 210, 210, 34, 34, 163, 253, 34, 13, 10]))
+		file.close()
+		expect(survey.load_file(path)=="" and survey.headers[1]=="抽奖凭证" and survey.rows[0][1]=='{"name":"甲,乙"｝' and survey.source_hash==FileAccess.get_sha256(path),"legacy GBK survey and source hash")
+	survey.headers=mixed.headers
+	var raw:String=mixed.rows[0][1]
+	survey.rows=[[mixed.rows[0][0],raw.left(-1)+"｝"],[mixed.rows[0][0],raw.left(-1)]]
+	var repaired=survey.process(s.config,1,0)
+	expect(repaired.people.size()==1 and repaired.rejected.size()==1 and repaired.rejected[0][0]==3,"accept full-width closing brace only, reject incomplete token")
 	var merged=mixed.process(s.config,1,0)
 	expect(merged.people.size()==1 and merged.duplicates==2 and merged.people[0].ticket==legacy[0].ticket,"one ID, first valid ticket")
 	expect(not s.lock_pool(legacy,"duplicate"),"refuse duplicate campus ID at lock")

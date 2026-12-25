@@ -3,14 +3,35 @@ const Codec = preload("res://core/codec.gd")
 var headers := PackedStringArray()
 var rows := []
 var source_hash := ""
+var encoding := "UTF-8"
+
 
 func load_file(path: String) -> String:
+	headers.clear()
 	rows.clear()
+	source_hash=""
+	encoding="UTF-8"
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file == null or file.get_length() == 0:
 		return "请检查文件是否存在并包含数据"
 	if file.get_length() > 32000000:
 		return "文件超过 32 MB，请仅导出本场数据"
+	# Keep the original file untouched and hash its bytes, not the converted stream.
+	if OS.get_name()=="Windows" and file.get_buffer(3)!=PackedByteArray([239,187,191]):
+		var exe:=preload("res://ui/camera.gd").helper_path()
+		var output:=[]
+		if not FileAccess.file_exists(exe) or OS.execute(exe,["--csv",ProjectSettings.globalize_path(path).simplify_path()],output,false,false)!=0:
+			return "无法检测 CSV 编码，请检查 camera 组件或另存为带 BOM 的 UTF-8 CSV。"
+		var result:="".join(output).strip_edges()
+		if result.begins_with("GB "):
+			var bytes:=Marshalls.base64_to_raw(result.substr(3))
+			file=FileAccess.create_temp(FileAccess.WRITE_READ,"LotteryStudio-",".csv")
+			if file==null or bytes.is_empty() or not file.store_buffer(bytes):
+				return "CSV 转码失败，请检查临时目录或另存为 UTF-8 CSV。"
+			encoding="GBK / GB18030"
+		elif result!="UTF8":
+			return "无法识别 CSV 编码，请另存为 UTF-8 CSV 后重新导入。"
+	file.seek(0)
 	headers = file.get_csv_line()
 	if headers.size() == 0:
 		return "CSV 缺少表头"
@@ -41,6 +62,9 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 			reason = "列数与表头不符"
 		else:
 			var s: String = row[credential_col].strip_edges()
+			# Normalize only the outer delimiters, never values inside the credential.
+			if s.begins_with("｛"): s="{"+s.substr(1)
+			if s.ends_with("｝"): s=s.left(-1)+"}"
 			var submitted := Codec.time_text(row[time_col])
 			if submitted.is_empty():
 				reason = "平台时间无法解析"
@@ -51,7 +75,7 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 			else:
 				var json := JSON.new()
 				c = json.data if json.parse(s) == OK else null
-				reason = Codec.validate(c,cfg)
+				reason = Codec.validate(c,cfg) if c is Dictionary else "凭证格式错误，请核对凭证列和完整的 JSON 内容"
 		if not reason.is_empty():
 			result.rejected.append([i+2,reason])
 			continue

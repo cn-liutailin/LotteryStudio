@@ -216,11 +216,35 @@ internal static class LotteryCamera
         }
     }
 
+    // Return converted bytes only for legacy survey exports. Never print raw records.
+    static void ReadCsv(string path)
+    {
+        using (var file = File.OpenRead(path))
+        {
+            if (file.Length <= 0 || file.Length > 32000000) { Send("ERROR SIZE"); return; }
+            byte[] bytes = new BinaryReader(file).ReadBytes((int)file.Length);
+            var utf8 = new UTF8Encoding(false, true);
+            try { utf8.GetCharCount(bytes); Send("UTF8"); }
+            catch (DecoderFallbackException)
+            {
+                var gb = Encoding.GetEncoding(54936, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+                string decoded = gb.GetString(bytes);
+                Send("GB " + Convert.ToBase64String(utf8.GetBytes(decoded)));
+            }
+        }
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--csv")
+            {
+                try { ReadCsv(args[1]); }
+                catch (Exception) { Send("ERROR CSV"); }
+                return;
+            }
             if (args.Length == 2 && args[0] == "--form-qr")
             {
                 try { FormQr(args[1]); }

@@ -1224,14 +1224,14 @@ func write_config(path:String):
 
 func imports():
 	var box:=card(body)
-	label(box,"单字段问卷   /   UTF-8 CSV",21)
+	label(box,"单字段问卷   /   CSV 自动识别编码",21)
 	if active.locked():
 		hint(box,"当前名单已经锁定，共 %d 人。已抽中的学工号不会进入后续抽奖池。"%active.pool.size())
 		hint(box,"名单指纹  "+active.fingerprint)
 		button(box,"前往开奖控制",show_section.bind(0),true)
 		return
 	hint(box,"请先关闭问卷并导出 CSV。观众只填写凭证，提交时间使用平台自带列。若没有时间列，无法校验报名截止时间。")
-	button(box,"选择 CSV 文件",func():choose(false,"*.csv ; UTF-8 CSV",inspect_file),true)
+	button(box,"选择 CSV 文件",func():choose(false,"*.csv ; CSV",inspect_file),true)
 
 func inspect_file(path:String):
 	var data=Importer.new()
@@ -1242,6 +1242,7 @@ func inspect_file(path:String):
 	clear(body)
 	var box:=card(body)
 	wrap_label(box,path.get_file(),20)
+	hint(box,"文件编码  "+data.encoding)
 	var names:=[]
 	var cred:=-1
 	var when:=-1
