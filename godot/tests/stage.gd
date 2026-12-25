@@ -228,27 +228,31 @@ func run():
 		await process_frame
 		check(stage.layer.size.x>=stage.toy.size.x*1.6 and stage.layer.size.x<=4096,"supersampling "+str(dims))
 		check(stage.toy.size.x>=dims.y*0.61 and stage.toy.size.x<=dims.y*0.62 and is_equal_approx(stage.sc,dims.y/900.0),"screen-space scale "+str(dims))
-	var old_mode=main.view.mode
-	main.show_join()
-	check(main.body.find_child("IntroSettings",true,false).find_children("*","Button",true,false).size()==2,"single picker and publish")
-	check(main.section==4 and main.view.mode==old_mode,"missing intro goes to settings without changing stage")
+	main.show_section(0)
 	var first_image:=ImageTexture.create_from_image(Image.create(64,64,false,Image.FORMAT_RGBA8))
-	var second_image:=ImageTexture.create_from_image(Image.create(96,96,false,Image.FORMAT_RGBA8))
-	var legacy_path=main.active.storage.folder.path_join("intro-register.png")
-	check(second_image.get_image().save_png(legacy_path)==OK,"legacy second code fixture")
-	main._load_intro()
-	check(main.intro_image==null,"legacy registration image cannot replace claim")
-	check(first_image.get_image().save_png(main._intro_path())==OK,"save claim only")
-	main._load_intro()
-	check(main.intro_image!=null and main.intro_image.get_width()==64,"reload saved claim")
-	first_image=main.intro_image
+	var legacy_path=main.active.storage.folder.path_join("intro-claim.png")
+	check(first_image.get_image().save_png(legacy_path)==OK,"legacy image fixture")
+	var saved_url=main.active.config.form_url
+	var old_mode=main.view.mode
+	main.active.config.form_url=""
 	main.show_join()
-	check(main.view.mode=="join" and main.view.qr==first_image and main.view.title=="请扫码领号" and not main.view.has("recipients"),"only claim QR required")
+	check(main.view.mode==old_mode,"missing URL preserves stage")
+	main.active.config.form_url="https://example.org/"+"a".repeat(2400)
+	main.show_join()
+	check(main.view.mode==old_mode,"oversized link preserves stage")
+	main.active.config.form_url=saved_url
+	main.body.find_child("ShowClaim",true,false).pressed.emit()
+	check(main.stage_status.text=="领号" and main.section==0,"claim shown from control page")
+	check(main.view.mode=="join" and main.view.title=="请扫码领号" and not main.view.has("recipients"),"claim QR replaces result")
 	check(not main.view.has("item_name") and main.view.hint=="" and main.view.footer=="","join has no extra instructions")
-	main.intro_image=second_image
-	check(main.view.qr==first_image,"unpublished replacement stays private")
+	var original=main.view.qr.get_image()
+	check(original.get_width()!=64 and original.get_width()==original.get_height(),"legacy QR ignored")
+	main.active.config.form_url="https://example.org/new?id=活动&x=2#test"
 	main.show_join()
-	check(main.view.qr==second_image,"explicit publish picks up replacement")
+	check(main.view.qr.get_image().get_data()!=original.get_data(),"QR follows changed link")
+	main.active.config.form_url=saved_url
+	main.show_join()
+	check(main.view.qr.get_image().get_data()==original.get_data(),"same URL gives same QR")
 	stage.sync_frame(22.0)
 	check(not stage.toy.visible and stage.texture_filter==CanvasItem.TEXTURE_FILTER_NEAREST and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"QR bypasses 3D filters")
 	main.toggle_black()
@@ -278,9 +282,15 @@ func run():
 	check(main.body.find_children("*","Label",true,false).any(func(l):return l.text.contains(items[0])),"locked summary includes item")
 	var digest_before=main.active.storage.digest
 	var live_path=main.active.storage.folder
-	var qr_file=live_path.path_join(main.CLAIM_QR)
+	var qr_file=live_path.path_join("intro-claim.png")
 	check(first_image.get_image().save_png(qr_file)==OK,"create QR fixture")
 	var qr_digest=FileAccess.get_sha256(qr_file)
+	var archive_path=base.path_join("backup.zip")
+	main.backup(archive_path)
+	var archive:=ZIPReader.new()
+	check(archive.open(archive_path)==OK,"backup available")
+	check(not archive.get_files().is_empty() and not archive.file_exists("intro-claim.png"),"backup contains journal without obsolete QR")
+	archive.close()
 	var other:=event_template()
 	other.id="OTHER-123"
 	other.name="第二场"
@@ -347,7 +357,7 @@ func run():
 	check(main.id_names.keys()==[cfg.id] and main.id_names[cfg.id]==cfg.name,"restore name and ID")
 	main.find_child("OpenEvent",true,false).pressed.emit()
 	check(main.section==1 and main.active.storage.digest==digest_before and main.active.winners.size()==30,"restore unchanged journal")
-	check(FileAccess.get_sha256(qr_file)==qr_digest and main.intro_image!=null,"restore original introduction QR")
+	check(FileAccess.get_sha256(qr_file)==qr_digest and main.active.config.form_url==cfg.form_url,"restore form URL and leave legacy files intact")
 	main.open_session(other.id,"live",other,1)
 	main.body.find_child("ShowTrash",true,false).pressed.emit()
 	main.body.find_child("RestoreEvent",true,false).pressed.emit()

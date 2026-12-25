@@ -192,11 +192,41 @@ internal static class LotteryCamera
                   code == 0xC00DABE0 ? "ERROR MISSING" : "ERROR FAILED");
     }
 
+    // One source pixel per module, including the four-module quiet zone.
+    // No camera access, URL requests, or image files.
+    static void FormQr(string argument)
+    {
+        var url = Encoding.UTF8.GetString(Convert.FromBase64String(argument));
+        Uri target;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out target) || target.Scheme != Uri.UriSchemeHttps)
+        { Send("ERROR URL"); return; }
+        var options = new ZXing.QrCode.QrCodeEncodingOptions {
+            CharacterSet = "UTF-8", Margin = 4,
+            ErrorCorrection = ZXing.QrCode.Internal.ErrorCorrectionLevel.M
+        };
+        var matrix = new ZXing.QrCode.QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 0, 0, options.Hints);
+        using (var bitmap = new Bitmap(matrix.Width, matrix.Height))
+        using (var png = new MemoryStream())
+        {
+            for (int y = 0; y < matrix.Height; y++)
+                for (int x = 0; x < matrix.Width; x++)
+                    bitmap.SetPixel(x, y, matrix[x, y] ? Color.Black : Color.White);
+            bitmap.Save(png, ImageFormat.Png);
+            Send("PNG " + Convert.ToBase64String(png.ToArray()));
+        }
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--form-qr")
+            {
+                try { FormQr(args[1]); }
+                catch (WriterException) { Send("ERROR LENGTH"); }
+                return;
+            }
             // Offline test harness. This mode never enumerates or opens a camera.
             if (args.Length == 2 && args[0] == "--image")
             {

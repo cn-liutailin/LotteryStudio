@@ -51,14 +51,14 @@ func setup(ui, event: String):
 	add_child(preview)
 	list_devices()
 
-func _path() -> String:
+static func helper_path() -> String:
 	if OS.has_feature("editor"):
 		return ProjectSettings.globalize_path("res://../" + HELPER).simplify_path()
 	return OS.get_executable_path().get_base_dir().path_join(HELPER)
 
 func _launch(args: PackedStringArray, scan: bool):
 	privacy.hide()
-	var path := _path()
+	var path := helper_path()
 	if OS.get_name() != "Windows" or not FileAccess.file_exists(path) or not FileAccess.file_exists(path.get_base_dir().path_join("zxing.dll")):
 		_finish("找不到 Windows 扫码组件，请保留完整的 camera 文件夹。可手动查询。")
 		return

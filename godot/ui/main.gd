@@ -24,8 +24,6 @@ var muted := false
 var palette := 0
 var view := {"black":false}
 const Portable=preload("res://core/portable.gd")
-const CLAIM_QR:="intro-claim.png"
-var intro_image:Texture2D
 var data_root:=Portable.root()
 var last_directory:=""
 var prize := 0
@@ -336,7 +334,6 @@ func open_session(id:String,kind:String,new_config:Dictionary={},destination:=0)
 	active=next
 	event_id=id
 	mode=kind
-	_load_intro()
 	prize=0
 	selected_round=-1
 	page=-1
@@ -575,7 +572,7 @@ func _metrics():
 
 func _stage_badge():
 	if not is_instance_valid(stage_status): return
-	var names:={"ready":"待机","join":"参与介绍"}
+	var names:={"ready":"待机","join":"领号"}
 	var status:String=names.get(view.mode,"待机")
 	if view.mode=="charge":
 		status="第 %02d 轮 · 等待揭晓"%active.rounds.size()
@@ -609,7 +606,9 @@ func _preview(parent:BoxContainer):
 	var cues:=flow(panel,7)
 	cues.name="StageCues"
 	var standby:=button(cues,"待机",func():waiting();show_section(0))
-	var join:=button(cues,"介绍",show_join)
+	var join:=button(cues,"领号",show_join)
+	join.name="ShowClaim"
+	join.tooltip_text="根据本场问卷链接生成二维码并展示到大屏"
 	var spring:=mount(cues,Control.new(),true) as Control
 	spring.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var replay:=button(cues,"重播",func():display_round(selected_round,page))
@@ -879,103 +878,37 @@ func display_round(index:int,at:int,skip:=false):
 					play("win"))
 	show_section(0)
 
-func _intro_path() -> String:
-	return active.storage.folder.path_join(CLAIM_QR)
-
-func _load_intro():
-	intro_image=null
-	var path:=_intro_path()
-	if not FileAccess.file_exists(path): return
-	var img:=Image.load_from_file(path)
-	if img and not img.is_empty():
-		intro_image=ImageTexture.create_from_image(img)
-
-func _show_intro_settings():
-	show_section(4)
-	if not get_tree().process_frame.is_connected(_focus_intro):
-		get_tree().process_frame.connect(_focus_intro,CONNECT_ONE_SHOT)
-
-func _focus_intro():
-	if section!=4 or not is_instance_valid(body): return
-	var panel:=body.find_child("IntroSettings",true,false) as Control
-	if panel: scroll.ensure_control_visible(panel)
-
-func _choose_intro():
-	choose(false,"*.png,*.jpg,*.jpeg,*.webp ; 二维码图片",func(path):
-		var error:=_import_intro(path)
-		if error:
-			notify(error,true)
-			return
-		_show_intro_settings()
-		notify("已保存领号二维码。请用手机扫码核对，再点击「展示介绍」。"),"","选择领号二维码")
-
-func _import_intro(path:String) -> String:
-	var f:=FileAccess.open(path,FileAccess.READ)
-	if not f or f.get_length()>16777216: return "请选择 16 MB 以内的二维码图片。"
-	f.close()
-	var img:=Image.load_from_file(path)
-	if not img or img.is_empty(): return "无法打开图片，请选择 PNG、JPG 或 WebP 文件。"
-	var dims:=img.get_size()
-	if dims.x!=dims.y or dims.x<64 or dims.x>4096:
-		return "请裁成正方形，保留完整二维码和四周白边，边长 64 至 4096 像素。"
-	var dest:=_intro_path()
-	var temp:=dest+".tmp.png"
-	if img.save_png(temp)!=OK: return "图片保存失败，请检查 data 文件夹的写入权限。"
-	var error:=""
-	# The offline image decoder never starts a camera. BAD is the helper's
-	# existing code for a decoded QR that is not a private redemption ticket.
-	var exe:=OS.get_executable_path().get_base_dir().path_join(TicketCamera.HELPER) if OS.has_feature("template") else ProjectSettings.globalize_path("res://../"+TicketCamera.HELPER).simplify_path()
-	if error.is_empty() and OS.get_name()=="Windows" and FileAccess.file_exists(exe):
-		var output:=[]
-		var status:=OS.execute(exe,["--image",temp],output,false,false)
-		var lines:="".join(output).replace("\r","").split("\n")
-		for line_text in lines:
-			if line_text.begins_with("QR "): error="这是个人兑奖码，请改用公开的入口二维码。"
-		if error.is_empty() and status==0 and lines.has("END") and not lines.has("BAD"):
-			error="未识别到二维码，请换用清晰的原图。"
-	if error.is_empty() and DirAccess.rename_absolute(temp,dest)!=OK:
-		error="无法保存二维码，原有设置仍然有效。"
-	if error:
-		DirAccess.remove_absolute(temp)
-		return error
-	intro_image=ImageTexture.create_from_image(img)
-	return ""
-
-func _intro_panel():
-	var panel:=card(body)
-	panel.name="IntroSettings"
-	var title:=line(panel,8)
-	label(title,"参与介绍",20,INK,true)
-	var publish:=button(title,"展示介绍",show_join,true)
-	publish.disabled=intro_image==null
-	var row:=line(card(panel,true,SOFT,11),12)
-	if intro_image:
-		var sample:=TextureRect.new()
-		sample.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		sample.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		sample.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-		sample.custom_minimum_size=Vector2(72,72)
-		sample.texture=intro_image
-		mount(row,sample)
-	else:
-		glyph(row,"join",VIOLET,38)
-	var info:=stack(row,5,true)
-	label(info,"领号二维码",16)
-	label(info,"已导入" if intro_image else "未导入",14,ACCENT if intro_image else MUTED)
-	var picker_btn:=button(row,"更换" if intro_image else "选图片",_choose_intro)
-	picker_btn.accessibility_name="选择领号二维码"
-	picker_btn.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	hint(panel,"请先扫码确认进入本场领号页。更换后点击「展示介绍」更新大屏。")
+func _form_qr(url:String) -> Texture2D:
+	if not Codec.matches(url,"^https://[^ /?#]+/[^\\s]*$"):
+		notify("请在「活动配置」中填写有效的 HTTPS 问卷链接。",true)
+		return null
+	var data:=url.to_utf8_buffer()
+	if data.size()>2331:
+		notify("问卷链接过长，请使用问卷平台的短链接。",true)
+		return null
+	var exe:=TicketCamera.helper_path()
+	var output:=[]
+	if FileAccess.file_exists(exe) and OS.execute(exe,["--form-qr",Marshalls.raw_to_base64(data)],output,false,false)==0:
+		var result:="".join(output).strip_edges()
+		if result.begins_with("PNG "):
+			var img:=Image.new()
+			if img.load_png_from_buffer(Marshalls.base64_to_raw(result.substr(4)))==OK:
+				return ImageTexture.create_from_image(img)
+		if result=="ERROR LENGTH":
+			notify("问卷链接过长，请使用问卷平台的短链接。",true)
+			return null
+		if result=="ERROR URL":
+			notify("请在「活动配置」中检查问卷链接。",true)
+			return null
+	notify("无法生成二维码，请检查程序目录中的 camera 文件夹是否完整且为当前版本。",true)
+	return null
 
 func show_join():
-	if not intro_image:
-		_show_intro_settings()
-		notify("请先导入本场领号二维码，再点击「展示介绍」。")
-		return
+	var qr:=_form_qr(active.config.get("form_url",""))
+	if qr==null: return
 	view.erase("recipients")
 	view.mode="join"
-	# Replacing the stored image does not change the live screen until publication.
-	view.qr=intro_image
+	view.qr=qr
 	view.erase("item_name")
 	view.title="请扫码领号"
 	view.hint=""
@@ -1032,7 +965,7 @@ func _delete_panel(select:Choice,ids:Array):
 	var guard:=stack(zone,10,true)
 	guard.hide()
 	rule(guard)
-	wrap_label(guard,"移入回收站后，活动将从本机列表和后续导出的网页配置中移除。名单、开奖记录、核销记录和二维码可一并恢复。",15,INK)
+	wrap_label(guard,"移入回收站后，活动将从本机列表和后续导出的网页配置中移除。名单、开奖记录和核销记录可一并恢复。",15,INK)
 	var redeemed:=0
 	for winner in model.winners.values():
 		if winner.state=="redeemed": redeemed+=1
@@ -1094,7 +1027,6 @@ func _trash_current(target:String,model):
 		return
 	settings.set_value("trash",entry,active.config.name)
 	id_names.erase(target)
-	intro_image=null
 	_setup_page()
 	notify("已移入回收站，可在本页恢复。请重新导出并发布网页配置。")
 	save_settings()
@@ -1186,6 +1118,7 @@ func event_form(fresh:bool,panel=null):
 	var idbox:=form_row(panel,"活动 ID",cfg.id)
 	idbox.editable=fresh
 	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…")
+	hint(panel,"大屏「领号」扫码后直接打开此问卷。请在问卷首页提供领号网页链接，方便观众获取抽奖凭证。")
 	var banner:=form_row(panel,"票根横幅",cfg.get("banner_url",""),"选填  https://…  图片直链")
 	hint(panel,"横幅建议 1600 × 900，图床需允许跨域读取。留空使用默认插画。")
 	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则右下角印领票日期")
@@ -1616,7 +1549,7 @@ func devices():
 	responsive(windows,func(_w,_h):windows.custom_minimum_size.x=0 if h.vertical else 230)
 	button(windows,"显示演出窗口",present,true)
 	button(windows,"隐藏窗口",screen.hide)
-	hint(box,"请使用系统扩展桌面。异屏全屏显示，同屏以独立窗口预览。请在下方「参与介绍」中导入本场领号二维码。揭晓时大屏将公开姓名、学工号后四位及幸运号码。")
+	hint(box,"请使用扩展桌面，避免将工作台和核验信息投到大屏。异屏全屏显示，同屏以独立窗口预览。揭晓时大屏将公开姓名、学工号后四位及幸运号码。")
 	var opts:=adaptive(box,635)
 	var palette_row:=line(opts,10,true)
 	label(palette_row,"舞台配色",15,MUTED)
@@ -1635,12 +1568,11 @@ func devices():
 	var silence:=check(options," 关闭音效")
 	silence.button_pressed=muted
 	silence.toggled.connect(func(on):muted=on;sound.stop();save_settings())
-	_intro_panel()
 	var files:=card(body)
 	label(files,"本机数据与校验",21)
 	var location:=wrap_label(files,"数据目录    "+("程序目录 / data" if OS.has_feature("template") else data_root),14,MUTED)
 	location.tooltip_text=data_root
-	hint(files,"关闭程序后复制整个 data 文件夹，即可带走活动、中奖记录、二维码和设置。")
+	hint(files,"关闭程序后复制整个 data 文件夹，即可带走活动、中奖记录和设置。")
 	hint(files,"已提交 %d 次操作。开奖前请确认报名数据、名额及演出窗口。备份含姓名和学工号，请保存在受控位置。"%active.storage.revision)
 	var buttons:=flow(files)
 	button(buttons,"打开数据目录",open_data)
@@ -1664,7 +1596,7 @@ func backup(path:String):
 	var ok:=true
 	var dir:String=active.storage.folder
 	for file in DirAccess.get_files_at(dir):
-		if not file.ends_with(".json") and not file.ends_with(".json.bak") and file!=CLAIM_QR:
+		if not file.ends_with(".json") and not file.ends_with(".json.bak"):
 			continue
 		var bytes:=FileAccess.get_file_as_bytes(dir.path_join(file))
 		if bytes.is_empty() or zip.start_file(file)!=OK or zip.write_file(bytes)!=OK or zip.close_file()!=OK:

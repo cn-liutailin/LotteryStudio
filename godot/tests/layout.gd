@@ -84,7 +84,7 @@ func run():
 	await settle()
 	var cues=main.body.find_child("StageCues",true,false)
 	var actions=cues.get_children().filter(func(c):return c is Button).map(func(c):return c.text)
-	check(actions==["待机","介绍","重播","跳过动画"],"preview toolbar only contains live controls")
+	check(actions==["待机","领号","重播","跳过动画"],"claim without image import on preview toolbar")
 	var one=main.body.find_child("OneNumber",true,false)
 	click(one.get_global_rect().get_center(),one)
 	await settle()
