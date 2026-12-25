@@ -24,9 +24,8 @@ var muted := false
 var palette := 0
 var view := {"black":false}
 const Portable=preload("res://core/portable.gd")
-const QR_NAMES:=["intro-claim.png","intro-register.png"]
-const QR_CAPTIONS:=["扫码领号","登记号码"]
-var intro_images:Array=[null,null]
+const CLAIM_QR:="intro-claim.png"
+var intro_image:Texture2D
 var data_root:=Portable.root()
 var last_directory:=""
 var prize := 0
@@ -371,7 +370,8 @@ func _stage_prize(index:int):
 	view.item_name=award.get("item_name","")
 
 func charge():
-	view.erase("codes")
+	view.erase("qr")
+	view.erase("recipients")
 	view.erase("offset")
 	view.erase("single")
 	view.mode="charge"
@@ -585,6 +585,8 @@ func _stage_badge():
 	stage_status.add_theme_color_override("font_color",DANGER if view.black else ACCENT)
 
 func _show_prize():
+	view.erase("recipients")
+	view.erase("qr")
 	view.mode="ready"
 	_stage_prize(prize)
 	view.hint="本奖项共 %d 个名额    ·    敬请期待"%active.config.prizes[prize].total
@@ -625,7 +627,7 @@ func _preview(parent:BoxContainer):
 	replay.tooltip_text="F5  重播本页，保持原结果"
 	var skip:=button(cues,"跳过动画",func():view.skip=true)
 	skip.disabled=view.mode!="result"
-	skip.tooltip_text="F6  直接显示本页票号"
+	skip.tooltip_text="F6  直接显示本页中奖名单"
 	if view.mode=="join": style_button(join,"subtle")
 	if view.mode=="ready":
 		style_button(standby if view.title==active.config.name else intro,"subtle")
@@ -739,7 +741,7 @@ func control_room():
 		var n:int=active.rounds.back().keys_drawn.size()
 		wrap_label(ops,"已抽取 %d 人"%n,24)
 		hint(ops,"结果已保存。主持人准备好后即可公布。",ACCENT)
-		var reveal_btn:=button(ops,"揭晓本轮号码",reveal)
+		var reveal_btn:=button(ops,"揭晓本轮名单",reveal)
 		style_button(reveal_btn,"draw")
 		action_arrow(reveal_btn)
 		reveal_btn.custom_minimum_size.y=52
@@ -753,7 +755,7 @@ func control_room():
 			style_button(button(ops,"查看最近一轮",func():display_round(active.rounds.size()-1,-1,true)),"subtle")
 
 func _presentation_switch(ops):
-	label(ops,"号码展示",15,MUTED)
+	label(ops,"名单展示",15,MUTED)
 	var modes:=line(ops,6)
 	var all:=button(modes,"全部展示",Callable(),not single_mode,true)
 	var one:=button(modes,"逐个展示",Callable(),single_mode,true)
@@ -813,19 +815,24 @@ func _step_number(delta:int,automatic:=false):
 	winner_index=clampi(winner_index+delta,0,view.total-1)
 	view.skip=true
 	view.item_t=Time.get_ticks_msec()*0.001
-	_public_numbers()
+	_public_winners()
 	auto_left=3.0 if automatic and winner_index+1<view.total else 0.0
 	_update_position()
 
-func _public_numbers():
-	# Only send public ticket strings for the current view to the stage.
+func _public_winners():
+	# Never pass pool records, full IDs or redemption QR payloads to either stage.
+	view.erase("qr")
 	var keys:Array=active.rounds[selected_round].keys_drawn
 	var first:=winner_index if single_mode else maxi(0,page)*10
 	var count:=1 if single_mode else (keys.size() if page<0 else 10)
 	var list:=[]
 	for k in keys.slice(first,first+count):
-		list.append("已取消" if active.winners[k].state in ["invalid","expired"] else active.pool[k].display)
-	view.codes=list
+		if active.winners[k].state in ["invalid","expired"]:
+			list.append({})
+			continue
+		var person:Dictionary=active.pool[k]
+		list.append({"name":person.name,"tail":person.id.right(4),"ticket":person.display})
+	view.recipients=list
 	view.single=single_mode
 	view.offset=first
 	view.total=keys.size()
@@ -864,7 +871,7 @@ func display_round(index:int,at:int,skip:=false):
 	if selected_round!=index or view.mode!="result": winner_index=0
 	selected_round=index
 	page=-1 if single_mode else clampi(at,-1,ceili(r.keys_drawn.size()/10.0)-1)
-	_public_numbers()
+	_public_winners()
 	view.mode="result"
 	_stage_prize(r.prize)
 	view.erase("item_t")
@@ -883,17 +890,16 @@ func display_round(index:int,at:int,skip:=false):
 					play("win"))
 	show_section(0)
 
-func _intro_path(slot:int) -> String:
-	return active.storage.folder.path_join(QR_NAMES[slot])
+func _intro_path() -> String:
+	return active.storage.folder.path_join(CLAIM_QR)
 
 func _load_intro():
-	intro_images=[null,null]
-	for i in 2:
-		var path:=_intro_path(i)
-		if not FileAccess.file_exists(path): continue
-		var img:=Image.load_from_file(path)
-		if img and not img.is_empty():
-			intro_images[i]=ImageTexture.create_from_image(img)
+	intro_image=null
+	var path:=_intro_path()
+	if not FileAccess.file_exists(path): return
+	var img:=Image.load_from_file(path)
+	if img and not img.is_empty():
+		intro_image=ImageTexture.create_from_image(img)
 
 func _show_intro_settings():
 	show_section(4)
@@ -905,16 +911,16 @@ func _focus_intro():
 	var panel:=body.find_child("IntroSettings",true,false) as Control
 	if panel: scroll.ensure_control_visible(panel)
 
-func _choose_intro(slot:int):
+func _choose_intro():
 	choose(false,"*.png,*.jpg,*.jpeg,*.webp ; 二维码图片",func(path):
-		var error:=_import_intro(path,slot)
+		var error:=_import_intro(path)
 		if error:
 			notify(error,true)
 			return
 		_show_intro_settings()
-		notify("已保存「"+QR_CAPTIONS[slot]+"」二维码。核对两张图后点击「展示介绍」。"),"","选择"+QR_CAPTIONS[slot]+"二维码")
+		notify("已保存领号二维码。请用手机扫码核对，再点击「展示介绍」。"),"","选择领号二维码")
 
-func _import_intro(path:String,slot:int) -> String:
+func _import_intro(path:String) -> String:
 	var f:=FileAccess.open(path,FileAccess.READ)
 	if not f or f.get_length()>16777216: return "请选择 16 MB 以内的二维码图片。"
 	f.close()
@@ -923,13 +929,10 @@ func _import_intro(path:String,slot:int) -> String:
 	var dims:=img.get_size()
 	if dims.x!=dims.y or dims.x<64 or dims.x>4096:
 		return "请裁成正方形，保留完整二维码和四周白边，边长 64 至 4096 像素。"
-	var dest:=_intro_path(slot)
+	var dest:=_intro_path()
 	var temp:=dest+".tmp.png"
 	if img.save_png(temp)!=OK: return "图片保存失败，请检查 data 文件夹的写入权限。"
-	var other:=_intro_path(1-slot)
 	var error:=""
-	if FileAccess.file_exists(other) and FileAccess.get_sha256(temp)==FileAccess.get_sha256(other):
-		error="两张图片相同，请分别选择领号页和登记页的二维码。"
 	# The offline image decoder never starts a camera. BAD is the helper's
 	# existing code for a decoded QR that is not a private redemption ticket.
 	var exe:=OS.get_executable_path().get_base_dir().path_join(TicketCamera.HELPER) if OS.has_feature("template") else ProjectSettings.globalize_path("res://../"+TicketCamera.HELPER).simplify_path()
@@ -946,7 +949,7 @@ func _import_intro(path:String,slot:int) -> String:
 	if error:
 		DirAccess.remove_absolute(temp)
 		return error
-	intro_images[slot]=ImageTexture.create_from_image(img)
+	intro_image=ImageTexture.create_from_image(img)
 	return ""
 
 func _intro_panel():
@@ -955,40 +958,37 @@ func _intro_panel():
 	var title:=line(panel,8)
 	label(title,"参与介绍",20,INK,true)
 	var publish:=button(title,"展示介绍",show_join,true)
-	publish.disabled=intro_images.has(null)
-	var group:=adaptive(panel,720,14)
-	for i in 2:
-		var row:=line(card(group,true,SOFT,11),12)
-		var image:Texture2D=intro_images[i]
-		if image:
-			var sample:=TextureRect.new()
-			sample.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-			sample.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			sample.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-			sample.custom_minimum_size=Vector2(72,72)
-			sample.texture=image
-			mount(row,sample)
-		else:
-			glyph(row,"join",VIOLET,38)
-		var info:=stack(row,5,true)
-		label(info,("第一步  " if i==0 else "第二步  ")+QR_CAPTIONS[i],16)
-		label(info,"已导入" if image else "未导入",14,ACCENT if image else MUTED)
-		var picker_btn:=button(row,"更换" if image else "选图片",_choose_intro.bind(i))
-		picker_btn.accessibility_name="选择"+QR_CAPTIONS[i]+"二维码"
-		picker_btn.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	hint(panel,"第三步为「等待开奖」。请先用手机核对两个入口。更换图片后，点「展示介绍」再更新大屏。")
+	publish.disabled=intro_image==null
+	var row:=line(card(panel,true,SOFT,11),12)
+	if intro_image:
+		var sample:=TextureRect.new()
+		sample.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		sample.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sample.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+		sample.custom_minimum_size=Vector2(72,72)
+		sample.texture=intro_image
+		mount(row,sample)
+	else:
+		glyph(row,"join",VIOLET,38)
+	var info:=stack(row,5,true)
+	label(info,"领号二维码",16)
+	label(info,"已导入" if intro_image else "未导入",14,ACCENT if intro_image else MUTED)
+	var picker_btn:=button(row,"更换" if intro_image else "选图片",_choose_intro)
+	picker_btn.accessibility_name="选择领号二维码"
+	picker_btn.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	hint(panel,"请先扫码确认进入本场领号页。更换后点击「展示介绍」更新大屏。")
 
 func show_join():
-	if intro_images.has(null):
+	if not intro_image:
 		_show_intro_settings()
-		notify("请先导入领号、登记两张二维码，再点击「展示介绍」。")
+		notify("请先导入本场领号二维码，再点击「展示介绍」。")
 		return
-	view.erase("codes")
+	view.erase("recipients")
 	view.mode="join"
-	# Keep a separate pair on air until the operator explicitly republishes.
-	view.qr=intro_images.duplicate()
+	# Replacing the stored image does not change the live screen until publication.
+	view.qr=intro_image
 	view.erase("item_name")
-	view.title="如何参与抽奖"
+	view.title="请扫码领号"
 	view.hint=""
 	view.footer=""
 	show_section(0)
@@ -1105,7 +1105,7 @@ func _trash_current(target:String,model):
 		return
 	settings.set_value("trash",entry,active.config.name)
 	id_names.erase(target)
-	intro_images=[null,null]
+	intro_image=null
 	_setup_page()
 	notify("已移入回收站，可在本页恢复。请重新导出并发布网页配置。")
 	save_settings()
@@ -1627,7 +1627,7 @@ func devices():
 	responsive(windows,func(_w,_h):windows.custom_minimum_size.x=0 if h.vertical else 230)
 	button(windows,"显示演出窗口",present,true)
 	button(windows,"隐藏窗口",screen.hide)
-	hint(box,"请使用系统扩展桌面。异屏全屏显示，同屏以独立窗口预览。请在下方「参与介绍」中分别导入领号和登记二维码。")
+	hint(box,"请使用系统扩展桌面。异屏全屏显示，同屏以独立窗口预览。请在下方「参与介绍」中导入本场领号二维码。揭晓时大屏将公开姓名、学工号后四位及幸运号码。")
 	var opts:=adaptive(box,635)
 	var palette_row:=line(opts,10,true)
 	label(palette_row,"舞台配色",15,MUTED)
@@ -1675,7 +1675,7 @@ func backup(path:String):
 	var ok:=true
 	var dir:String=active.storage.folder
 	for file in DirAccess.get_files_at(dir):
-		if not file.ends_with(".json") and not file.ends_with(".json.bak") and file not in QR_NAMES:
+		if not file.ends_with(".json") and not file.ends_with(".json.bak") and file!=CLAIM_QR:
 			continue
 		var bytes:=FileAccess.get_file_as_bytes(dir.path_join(file))
 		if bytes.is_empty() or zip.start_file(file)!=OK or zip.write_file(bytes)!=OK or zip.close_file()!=OK:

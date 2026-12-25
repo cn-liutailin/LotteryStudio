@@ -91,7 +91,7 @@ func run():
 	main.reveal()
 	main.view.skip=true
 	await settle()
-	check(main.view.codes.size()==1,"one code on air")
+	check(main.view.recipients.size()==1,"one code on air")
 	click(main.next_btn.get_global_rect().get_center(),main.next_btn)
 	await settle()
 	check(main.view.offset==1,"next from pointer")
@@ -102,7 +102,7 @@ func run():
 	var show_all=main.body.find_child("AllNumbers",true,false)
 	click(show_all.get_global_rect().get_center(),show_all)
 	await settle()
-	check(not main.single_mode and main.view.codes.size()==10,"switch to all by pointer")
+	check(not main.single_mode and main.view.recipients.size()==10,"switch to all by pointer")
 	if OS.get_environment("LS_IMAGES")!="":
 		root.size=Vector2i(1280,720)
 		await settle()

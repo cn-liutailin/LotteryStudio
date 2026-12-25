@@ -1,5 +1,5 @@
 extends Control
-## Both views receive the same public show state. The stage never receives identity data.
+## Both views receive the same public show state. Only published names, masked IDs and ticket numbers are shown.
 const Machine = preload("res://ui/capsule_machine.tscn")
 const INK := Color("392560")
 const GOLD := Color("ffe580")
@@ -109,7 +109,7 @@ func sync_frame(clock:float):
 		age=10.0 if still or view.get("skip",false) else maxf(0.0,now-view.t)
 	var settled:=age>=2.25 and now-float(view.get("item_t",-1.0))>=0.22
 	var idle:bool=still or view.mode=="join" or settled
-	var signature:=str([view.mode,skin,view.get("title"),view.get("item_name"),view.get("hint"),view.get("t"),view.get("offset"),view.get("qr"),view.get("footer"),view.get("codes"),view.get("single"),view.get("total"),view.get("practice"),idle])
+	var signature:=str([view.mode,skin,view.get("title"),view.get("item_name"),view.get("hint"),view.get("t"),view.get("offset"),view.get("qr"),view.get("footer"),view.get("recipients"),view.get("single"),view.get("total"),view.get("practice"),idle])
 	if idle and signature==previous:
 		return
 	previous=signature
@@ -197,55 +197,19 @@ func _spark(surface:Control,at:Vector2,r:float,color:Color,angle:=0.0,points:=4,
 		surface.draw_polyline(vertices,INK,maxf(0.8,stroke*sc),true)
 	surface.draw_set_transform_matrix(tr)
 
-func _clock(at:Vector2,r:float):
-	# A small illustrated alarm clock keeps the third step distinct from both codes.
-	for side in [-1,1]:
-		var bell:=at+Vector2(side*0.75,-0.78)*r
-		_disc(self,bell,0.32*r,GOLD)
-		_disc(self,bell,0.32*r,INK,4)
-		var foot:=at+Vector2(side*0.64,0.97)*r
-		draw_line(at,foot,INK,0.12*r,true)
-		_disc(self,foot,r*0.06,INK)
-	_disc(self,at,r,THEMES[skin][0])
-	_disc(self,at,r,INK,4)
-	_disc(self,at,r*0.83,Color.WHITE)
-	_disc(self,at,r*0.83,INK,3)
-	for i in 12:
-		var axis:=Vector2.from_angle(TAU*i/12)
-		draw_line(at+axis*r*0.66,at+axis*r*0.75,INK,3.4,true)
-	draw_polyline(PackedVector2Array([at+Vector2(0,-0.5)*r,at,at+Vector2(0.36,0.19)*r]),INK,8,true)
-	_disc(self,at,0.08*r,GOLD)
-	_disc(self,at,0.08*r,INK,3)
-
 func _intro():
-	var pitch:=minf(465.0,w*0.294)
-	var width:=pitch-28
-	var qr_side:=minf(width-56,364)
-	var names:=["扫码领号","登记号码","等待开奖"]
-	var captions:=["截图保存，复制凭证","扫码粘贴凭证并提交","留意大屏中奖号码"]
-	var colors:=[GOLD,MINT,THEMES[skin][0]]
-	for i in 3:
-		var x:=cx+(i-1)*pitch
-		var center_y:=470.0
-		var box_h:=qr_side+188
-		var top:=center_y-box_h*0.5
-		_box(Rect2(x-width/2,top,width,box_h),Color.WHITE,32,3)
-		var badge:=Vector2(x-94,top+61)
-		_disc(self,badge,25,colors[i])
-		_disc(self,badge,25,INK,3)
-		_word(str(i+1),badge,29,INK,36)
-		_word(names[i],Vector2(x+31,top+61),40,INK,width-104)
-		var mid:=Vector2(x,center_y+10)
-		if i<2:
-			var qr:Texture2D=view.qr[i]
-			var pixels:=roundf(qr_side*sc)
-			var square:=Rect2((origin+mid*sc-Vector2.ONE*pixels/2).round(),Vector2.ONE*pixels)
-			draw_set_transform_matrix(Transform2D.IDENTITY)
-			draw_texture_rect(qr,square,false)
-			_transform()
-		else:
-			_clock(mid,qr_side*0.284)
-		_word(captions[i],Vector2(x,top+box_h-46),26,Color("665384"),width-25)
+	var mid:=Vector2(cx,494)
+	_box(Rect2(mid-Vector2.ONE*325,Vector2.ONE*650),Color.WHITE,38,4,9)
+	for side in [-1,1]:
+		var at:=mid+Vector2(side*392,-165)
+		_spark(self,at,32,GOLD,side*0.13)
+		_spark(self,at+Vector2(side*40,38),13,THEMES[skin][0],0,4,2.5)
+		_spark(self,mid+Vector2(side*381,193),19,THEMES[skin][0],0.25)
+	var pixels:=roundf(598*sc)
+	var square:=Rect2((origin+mid*sc-Vector2.ONE*pixels/2).round(),Vector2.ONE*pixels)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	draw_texture_rect(view.qr,square,false)
+	_transform()
 
 func _draw_backdrop():
 	if view.is_empty() or view.get("black",false): return
@@ -299,60 +263,101 @@ func _ribbons(time:float,progress:float):
 		else:
 			draw_line(p,p+Vector2.from_angle(time*4+i)*19,tint,8,true)
 
-func _ticket_text(code:String,at:Vector2,fs:int,room:float):
-	if code=="已取消":
-		_word(code,at,fs,Color("896787"),room)
-		return
-	var parts:=code.split(" · ",true,1)
-	var center_y:=0.0 if parts.size()==1 else -0.23*fs
-	_word(parts[0],at+Vector2(0,center_y),fs,INK,room,ticket_font)
-	if parts.size()>1:
-		_word("识别码  "+parts[1],at+Vector2(0,0.47*fs),roundi(fs*0.35),Color("705691"),room)
+# Numeric values use a fixed-width face, even when a short ticket needs a suffix.
+func _detail(label:String,value:String,at:Vector2,width:float,fs:int):
+	_word(label,at-Vector2(width*0.337,0),roundi(fs*0.72),Color("766791"),width*0.32)
+	_word(value,at+Vector2(width*0.18,0),fs,Color("564174"),width*0.64,ticket_font)
 
-func _tickets():
-	var n:int=view.codes.size()
+# Split long names at a natural break if possible, without truncating either half.
+func _winner_name(text:String,at:Vector2,fs:int,room:float,line_height:float):
+	var extent:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+	if extent<=room*1.48:
+		_word(text,at,fs,INK,room)
+		return
+	var middle:=ceili(text.length()*0.5)
+	var split:=middle
+	var best:=maxi(1,floori(text.length()*0.2))+1
+	for i in range(1,text.length()-1):
+		if text[i] in [" ","·","-"] and absi(i-middle)<best:
+			best=absi(i-middle)
+			split=i+1
+	var a:=text.left(split).strip_edges()
+	var b:=text.substr(split).strip_edges()
+	var widest:=maxf(font.get_string_size(a,HORIZONTAL_ALIGNMENT_LEFT,-1,100).x,font.get_string_size(b,HORIZONTAL_ALIGNMENT_LEFT,-1,100).x)
+	var px:=clampi(floori(100.0*room/maxf(1,widest)),1,roundi(line_height*0.82))
+	var offset:=Vector2(0,px*0.61)
+	_word(a,at-offset,px,INK,room)
+	_word(b,at+offset,px,INK,room)
+
+func _spotlight(person:Dictionary,rise:float):
+	if view.get("single",false):
+		_word("第 %d 位   /   共 %d 位"%[view.offset+1,view.total],Vector2(cx,249+rise),33,Color("715c95"),w-120)
+	if person.is_empty():
+		_word("已取消",Vector2(cx,450+rise),100,Color("896787"),w-160)
+		return
+	var span:=minf(1050,w*0.84)
+	_winner_name(person.name,Vector2(cx,423+rise),162,w*0.84,118)
+	var mid:=Vector2(cx,620+rise)
+	_box(Rect2(mid-Vector2(span/2,54),Vector2(span,108)),Color.WHITE,32,0)
+	draw_line(mid-Vector2(0,26),mid+Vector2(0,26),Color("e2daef"),3)
+	_detail("学工号","******"+person.tail,mid-Vector2(span*0.25,0),span*0.43,47)
+	_detail("幸运号码",person.ticket,mid+Vector2(span*0.25,0),span*0.43,47)
+
+func _winner_cell(person:Dictionary,cell:Vector2,index:int,wide:bool):
+	if person.is_empty():
+		_word("已取消",Vector2.ZERO,roundi(cell.y*0.42),Color("896787"),cell.x*0.8)
+		return
+	if wide:
+		var badge:=Vector2(-cell.x*0.421,0)
+		var r:=minf(24,cell.y*0.22)
+		_disc(self,badge,r,THEMES[skin][2])
+		_word("%02d"%index,badge,roundi(r),INK,r*1.65)
+		_winner_name(person.name,Vector2(-cell.x*0.19,0),roundi(cell.y*0.53),cell.x*0.35,cell.y*0.43)
+		draw_line(Vector2(cell.x*0.018,-cell.y*0.26),Vector2(cell.x*0.018,cell.y*0.26),Color("e8e0f4"),2)
+		var p:=Vector2(cell.x*0.254,0)
+		var space:=cell.x*0.414
+		var fs:=roundi(cell.y*0.25)
+		_detail("学工号","******"+person.tail,p-Vector2(0,cell.y*0.174),space,fs)
+		_detail("幸运号码",person.ticket,p+Vector2(0,cell.y*0.174),space,fs)
+	else:
+		_word(person.name,Vector2(0,-cell.y*0.164),roundi(cell.y*0.466),INK,cell.x*0.91)
+		var line_y:=cell.y*0.26
+		var fs:=roundi(cell.y*0.217)
+		var line_w:=minf(cell.x*0.94,fs*13.5)
+		_word("尾号 "+person.tail,Vector2(-line_w*0.308,line_y),fs,Color("78658f"),line_w*0.36)
+		_word(person.ticket,Vector2(line_w*0.196,line_y),fs,Color("58457c"),line_w*0.56,ticket_font)
+
+func _winners():
+	var n:int=view.recipients.size()
 	if n==0 or age<1.8: return
-	var f:=smoothstep(1.8,2.16,age)
-	var rise:=32.0*(1.0-f)
-	var offset:=int(view.get("offset",0))
+	var rise:=32.0*(1.0-smoothstep(1.8,2.16,age))
 	if n==1:
-		# In individual mode there is only one public number in view.codes.
 		if not still and view.has("item_t"):
 			rise+=18.0*(1.0-smoothstep(0,0.20,now-float(view.item_t)))
-		var at:=Vector2(cx,472+rise)
-		if view.get("single",false):
-			_word("第 %d 位   /   共 %d 位"%[offset+1,view.total],Vector2(cx,309+rise),32,Color("715c95"),w-120)
-		_ticket_text(view.codes[0],at,174,minf(1220,w*0.82))
+		_spotlight(view.recipients[0],rise)
 		return
-	# Choose enough columns to fit the full published batch (up to 100).
+	var wide:=n<=10
 	var columns:=1 if n<=4 else 2
-	if n>10: columns=clampi(ceili(sqrt(n*w/900.0/3.8)),3,10)
+	if not wide: columns=clampi(ceili(sqrt(n*w/900.0/2.85)),3,10)
 	var rows:=ceili(n/float(columns))
-	var cw:=minf(w*0.84/columns,685 if columns==1 else 534)
-	var ch:=minf(610.0/rows,194)
-	var cell:=Vector2(cw-minf(32,cw*0.071),ch*0.79)
-	var index_space:=cell.x*0.109 if cell.x>295 else 0.0
-	var room:=cell.x-index_space*2.45-cell.x*0.08
-	# Same type size on every page, even when a cancelled ticket is present.
-	var width:=ticket_font.get_string_size("0000-0000",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x
-	var fs:=mini(roundi(ch*0.52),maxi(1,floori(98.0*room/maxf(1,width))))
+	var cw:=minf(w*0.89/columns,845 if columns==1 else 696)
+	var ch:=minf(604.0/rows,190)
+	var cell:=Vector2(cw-minf(26,cw*0.048),ch*(0.864 if wide else 0.905))
 	var face:=StyleBoxFlat.new()
-	face.set_corner_radius_all(roundi(minf(23,cell.y*0.22)))
-	face.corner_detail=24
+	face.set_corner_radius_all(roundi(minf(23,cell.y*0.2)))
+	face.corner_detail=18
 	face.bg_color=Color.WHITE
-	face.set_border_width_all(2 if rows<=5 else 1)
+	face.set_border_width_all(2 if wide else 1)
 	face.border_color=Color("e6def6")
 	face.anti_aliasing_size=clampf(1.0/sc,0.4,2.0)
 	for i in n:
 		var row:=floori(i/float(columns))
 		var count:=mini(columns,n-row*columns)
 		var x:=cx+(i%columns-(count-1)*0.5)*cw
-		var y:=(488.0 if view.hint.is_empty() and view.footer.is_empty() else 457.0)+(row-(rows-1)*0.5)*ch+rise
+		var y:=(479.0 if view.hint.is_empty() and view.footer.is_empty() else 461.0)+(row-(rows-1)*0.5)*ch+rise
 		_transform(Vector2(x,y))
 		draw_style_box(face,Rect2(-cell*0.5,cell))
-		if index_space>0:
-			_word("%02d"%(offset+i+1),Vector2(-cell.x*0.5+index_space*0.82,0),mini(25,roundi(ch*0.21)),Color("8672a7"),index_space*0.78)
-		_ticket_text(view.codes[i],Vector2(index_space*0.26,0),fs,room)
+		_winner_cell(view.recipients[i],cell,view.offset+i+1,wide)
 	_transform()
 
 func _draw():
@@ -365,10 +370,10 @@ func _draw():
 	elif view.mode=="result":
 		if age>1.03 and age<1.8:
 			_ribbons(age,(age-1.03)/0.77)
-		_tickets()
+		_winners()
 	var item:String=view.get("item_name","")
 	if item.is_empty():
-		_word(view.title,Vector2(cx,95),56,INK,w-410)
+		_word(view.title,Vector2(cx,95),70 if view.mode=="join" else 56,INK,w-410)
 	else:
 		_word(view.title,Vector2(cx,64),52,INK,w-410)
 		_word(item,Vector2(cx,121),35,Color("654d89"),w-410)
