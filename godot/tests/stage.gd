@@ -23,14 +23,14 @@ func run():
 	check(main.active==null and main.mode=="setup","empty workbench")
 	var fields=main.body.find_children("*","LineEdit",true,false)
 	var title=main.body.find_child("EventTitle",true,false)
-	check(fields.size()==6 and title.text=="" and fields[1].text=="" and fields[2].text=="","no fabricated event")
+	check(fields.size()==7 and title.text=="" and fields[1].text=="" and fields[2].text=="","no fabricated event")
 	var cfg:=event_template()
 	cfg.id="GALA-TEST"
 	var manual:="“活力北青”总结表彰大会\n暨新年文艺晚会"
 	cfg.name=manual.replace("\n","")
 	cfg.event_date="2026-12-31"
 	cfg.banner_url="https://images.example.org/gala.png?size=1600&v=2"
-	var values:=[cfg.id,cfg.form_url,cfg.banner_url,cfg.event_date,cfg.start,cfg.end]
+	var values:=[cfg.id,cfg.claim_url,cfg.form_url,cfg.banner_url,cfg.event_date,cfg.start,cfg.end]
 	for i in values.size(): fields[i].text=values[i]
 	var save=main.body.find_children("*","Button",true,false)[0]
 	check(save.text=="保存活动","create event button")
@@ -38,14 +38,18 @@ func run():
 	save.pressed.emit()
 	check(main.active==null and main.note.text.contains("3 行"),"reject excess ticket lines")
 	title.text=manual
-	fields[2].text="http://images.example.org/banner.png"
+	fields[1].text="http://example.org/ticket"
+	save.pressed.emit()
+	check(main.active==null and main.note.text.contains("领号链接"),"reject invalid claim link")
+	fields[1].text="  "+cfg.claim_url+"  "
+	fields[3].text="http://images.example.org/banner.png"
 	save.pressed.emit()
 	check(main.active==null and main.note.text.contains("横幅"),"invalid banner URL blocked")
-	fields[2].text="  "+cfg.banner_url+"  "
-	fields[3].text="31/12/2026"
+	fields[3].text="  "+cfg.banner_url+"  "
+	fields[4].text="31/12/2026"
 	save.pressed.emit()
 	check(main.active==null and main.note.text.contains("活动日期"),"invalid event date blocked")
-	fields[3].text=cfg.event_date
+	fields[4].text=cfg.event_date
 	save.pressed.emit()
 	check(main.active!=null and main.mode=="live" and main.section==1,"create through form")
 	check(main.active.config.prizes==main.Core.default_round_prizes(),"three rounds by default")
@@ -66,11 +70,13 @@ func run():
 	main.write_config(base.path_join("events.json"))
 	var exported=JSON.parse_string(FileAccess.get_file_as_string(base.path_join("events.json")))
 	check(exported.events.size()==1 and exported.events[0].event_date==cfg.event_date and not exported.events[0].has("prizes"),"only public config exported")
+	check(exported.events[0].form_url==cfg.form_url and not exported.events[0].has("claim_url"),"website still uses the survey URL only")
+	check(main.body.find_child("ClaimUrl",true,false).text==cfg.claim_url and main.body.find_child("FormUrl",true,false).text==cfg.form_url,"separate links survive reload")
 	check(exported.events[0].banner_url==cfg.banner_url,"event banner survives storage and export")
 	check(exported.events[0].name==cfg.name and exported.events[0].ticket_title==manual,"ticket breaks survive export with flat event name")
 	check(main.id_names[cfg.id]==cfg.name and main.body.find_child("EventTitle",true,false).text==manual,"list and editor have distinct formats")
 	var edit_fields=main.body.find_children("*","LineEdit",true,false)
-	check(edit_fields[2].text==cfg.banner_url,"edit form restores the saved URL")
+	check(edit_fields[3].text==cfg.banner_url,"edit form restores the saved URL")
 	main.body.find_child("EventTitle",true,false).text=cfg.name
 	main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="保存活动")[0].pressed.emit()
 	check(not main.active.config.has("ticket_title"),"clearing a manual break removes old layout")
@@ -232,25 +238,25 @@ func run():
 	var first_image:=ImageTexture.create_from_image(Image.create(64,64,false,Image.FORMAT_RGBA8))
 	var legacy_path=main.active.storage.folder.path_join("intro-claim.png")
 	check(first_image.get_image().save_png(legacy_path)==OK,"legacy image fixture")
-	var saved_url=main.active.config.form_url
+	var saved_url=main.active.config.claim_url
 	var old_mode=main.view.mode
-	main.active.config.form_url=""
+	main.active.config.erase("claim_url")
 	main.show_join()
-	check(main.view.mode==old_mode,"missing URL preserves stage")
-	main.active.config.form_url="https://example.org/"+"a".repeat(2400)
+	check(main.view.mode==old_mode and main.note.text.contains("领号链接"),"old event cannot fall back to the survey")
+	main.active.config.claim_url="https://example.org/"+"a".repeat(2400)
 	main.show_join()
 	check(main.view.mode==old_mode,"oversized link preserves stage")
-	main.active.config.form_url=saved_url
+	main.active.config.claim_url=saved_url
 	main.body.find_child("ShowClaim",true,false).pressed.emit()
 	check(main.stage_status.text=="领号" and main.section==0,"claim shown from control page")
 	check(main.view.mode=="join" and main.view.title=="请扫码领号" and not main.view.has("recipients"),"claim QR replaces result")
 	check(not main.view.has("item_name") and main.view.hint=="" and main.view.footer=="","join has no extra instructions")
 	var original=main.view.qr.get_image()
 	check(original.get_width()!=64 and original.get_width()==original.get_height(),"legacy QR ignored")
-	main.active.config.form_url="https://example.org/new?id=活动&x=2#test"
+	main.active.config.claim_url="https://example.org/new?id=活动&x=2#test"
 	main.show_join()
 	check(main.view.qr.get_image().get_data()!=original.get_data(),"QR follows changed link")
-	main.active.config.form_url=saved_url
+	main.active.config.claim_url=saved_url
 	main.show_join()
 	check(main.view.qr.get_image().get_data()==original.get_data(),"same URL gives same QR")
 	stage.sync_frame(22.0)
@@ -280,6 +286,14 @@ func run():
 	main.body.find_child("OpenEvent",true,false).pressed.emit()
 	check(main.section==1 and main.mode=="live" and main.event_id==cfg.id,"open stays on configuration")
 	check(main.body.find_children("*","Label",true,false).any(func(l):return l.text.contains(items[0])),"locked summary includes item")
+	var before_claim=main.active.fingerprint
+	var claim=main.body.find_child("ClaimUrl",true,false)
+	cfg.claim_url="https://example.org/new?event=GALA-TEST"
+	claim.text=cfg.claim_url
+	main.body.find_child("SaveClaim",true,false).pressed.emit()
+	main.open_session(cfg.id,"live",{},1)
+	check(main.active.config.claim_url==cfg.claim_url and main.active.config.form_url==cfg.form_url,"edit only claim link on locked event")
+	check(main.active.fingerprint==before_claim and main.active.winners.size()==30 and main.active.locked(),"link edit preserves lock and winners")
 	var digest_before=main.active.storage.digest
 	var live_path=main.active.storage.folder
 	var qr_file=live_path.path_join("intro-claim.png")
@@ -293,8 +307,10 @@ func run():
 	archive.close()
 	var other:=event_template()
 	other.id="OTHER-123"
+	other.erase("claim_url")
 	other.name="第二场"
 	main.open_session(other.id,"live",other,1)
+	check(main.body.find_child("ClaimUrl",true,false).text.is_empty(),"legacy event loads with empty claim URL")
 	var other_path=main.active.storage.folder
 	var other_digest=main.active.storage.digest
 	var pick=main.body.find_child("EventChoice",true,false)
@@ -369,5 +385,5 @@ func run():
 	quit(1 if failures else 0)
 
 static func event_template() -> Dictionary:
-	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
+	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","claim_url":"https://example.org/ticket","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
 

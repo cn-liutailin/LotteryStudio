@@ -608,7 +608,7 @@ func _preview(parent:BoxContainer):
 	var standby:=button(cues,"待机",func():waiting();show_section(0))
 	var join:=button(cues,"领号",show_join)
 	join.name="ShowClaim"
-	join.tooltip_text="根据本场问卷链接生成二维码并展示到大屏"
+	join.tooltip_text="在大屏展示本场领号网页的二维码"
 	var spring:=mount(cues,Control.new(),true) as Control
 	spring.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var replay:=button(cues,"重播",func():display_round(selected_round,page))
@@ -878,14 +878,12 @@ func display_round(index:int,at:int,skip:=false):
 					play("win"))
 	show_section(0)
 
-func _form_qr(url:String) -> Texture2D:
-	if not Codec.matches(url,"^https://[^ /?#]+/[^\\s]*$"):
-		notify("请在「活动配置」中填写有效的 HTTPS 问卷链接。",true)
+func _claim_qr(url:String) -> Texture2D:
+	var issue:=Core.claim_issue(url)
+	if issue:
+		notify(issue,true)
 		return null
 	var data:=url.to_utf8_buffer()
-	if data.size()>2331:
-		notify("问卷链接过长，请使用问卷平台的短链接。",true)
-		return null
 	var exe:=TicketCamera.helper_path()
 	var output:=[]
 	if FileAccess.file_exists(exe) and OS.execute(exe,["--form-qr",Marshalls.raw_to_base64(data)],output,false,false)==0:
@@ -895,16 +893,16 @@ func _form_qr(url:String) -> Texture2D:
 			if img.load_png_from_buffer(Marshalls.base64_to_raw(result.substr(4)))==OK:
 				return ImageTexture.create_from_image(img)
 		if result=="ERROR LENGTH":
-			notify("问卷链接过长，请使用问卷平台的短链接。",true)
+			notify("领号链接过长，请缩短网址后重试。",true)
 			return null
 		if result=="ERROR URL":
-			notify("请在「活动配置」中检查问卷链接。",true)
+			notify("请在「活动配置」中检查领号链接。",true)
 			return null
 	notify("无法生成二维码，请检查程序目录中的 camera 文件夹是否完整且为当前版本。",true)
 	return null
 
 func show_join():
-	var qr:=_form_qr(active.config.get("form_url",""))
+	var qr:=_claim_qr(active.config.get("claim_url",""))
 	if qr==null: return
 	view.erase("recipients")
 	view.mode="join"
@@ -946,6 +944,14 @@ func events():
 		wrap_label(summary,active.config.start+"  —  "+active.config.end,16,MUTED)
 		for p in active.config.prizes:
 			wrap_label(summary,"%s    /    %d 个名额    /    每轮 %d 人"%[Core.prize_label(p),p.total,p.batch])
+		var claim:=_claim_field(summary,active.config)
+		var actions:=flow(summary)
+		button(actions,"保存领号链接",func():
+			if not active.set_claim_url(claim.text.strip_edges()):
+				notify(active.error,true)
+				return
+			claim.text=active.config.claim_url
+			notify("已保存，点击「领号」更新大屏。" if mode=="live" else "仅本次彩排生效，点击「领号」更新大屏。")).name="SaveClaim"
 		if not id_names.is_empty() and mode!="live":
 			button(summary,"导出全部正式活动配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
 	if mode=="live":
@@ -1091,6 +1097,12 @@ func _restore_event(entry:String):
 
 
 
+func _claim_field(panel:Control,cfg:Dictionary) -> LineEdit:
+	var field:=form_row(panel,"领号链接",cfg.get("claim_url",""),"https://…  已发布的领号网页地址")
+	field.name="ClaimUrl"
+	field.accessibility_name="领号链接"
+	return field
+
 func event_form(fresh:bool,panel=null):
 	if fresh:
 		clear(body)
@@ -1117,8 +1129,10 @@ func event_form(fresh:bool,panel=null):
 	hint(panel,"按 Enter 换行或粘贴多行标题，最多 3 行，共 36 字。票根保留换行，活动列表显示为一行。")
 	var idbox:=form_row(panel,"活动 ID",cfg.id)
 	idbox.editable=fresh
-	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…")
-	hint(panel,"大屏「领号」扫码后直接打开此问卷。请在问卷首页提供领号网页链接，方便观众获取抽奖凭证。")
+	var claim:=_claim_field(panel,cfg)
+	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…  提交抽奖凭证的问卷地址")
+	url.name="FormUrl"
+	hint(panel,"大屏扫码打开领号网页，复制凭证后跳转问卷。网页还未发布时，领号链接可稍后补填。")
 	var banner:=form_row(panel,"票根横幅",cfg.get("banner_url",""),"选填  https://…  图片直链")
 	hint(panel,"横幅建议 1600 × 900，图床需允许跨域读取。留空使用默认插画。")
 	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则右下角印领票日期")
@@ -1148,6 +1162,7 @@ func event_form(fresh:bool,panel=null):
 		cfg.erase("ticket_title")
 		if lines.size()>1:
 			cfg.ticket_title="\n".join(lines)
+		cfg.claim_url=claim.text.strip_edges()
 		cfg.form_url=url.text.strip_edges()
 		cfg.banner_url=banner.text.strip_edges()
 		cfg.event_date=datebox.text.strip_edges()
@@ -1190,6 +1205,7 @@ func write_config(path:String):
 			return
 		var c:Dictionary=db.config.duplicate(true)
 		c.erase("prizes")
+		c.erase("claim_url")
 		c.erase("min_year")
 		c.erase("max_year")
 		c.status="closed" if db.locked() else "open"

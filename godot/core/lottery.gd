@@ -18,7 +18,7 @@ static func default_round_prizes() -> Array:
 	return prizes
 
 static func event_template() -> Dictionary:
-	return {"id":"","name":"","start":"","end":"","form_url":"","event_date":"","banner_url":"","prizes":default_round_prizes()}
+	return {"id":"","name":"","start":"","end":"","claim_url":"","form_url":"","event_date":"","banner_url":"","prizes":default_round_prizes()}
 
 # Older journals omit item_name. Keep their two- and three-column input valid.
 static func parse_prize(raw:String) -> Dictionary:
@@ -41,6 +41,13 @@ static func prize_label(prize:Dictionary) -> String:
 	var item:String=prize.get("item_name","")
 	return prize.name if item.is_empty() else prize.name+" · "+item
 
+static func claim_issue(url:String) -> String:
+	if not Codec.matches(url,"^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?(?:[/?#][^\\s]*)?$"):
+		return "请在「活动配置」填写有效的 HTTPS 领号链接。"
+	if url.to_utf8_buffer().size()>2331:
+		return "领号链接过长，请缩短网址后重试。"
+	return ""
+
 static func check_config(cfg: Dictionary) -> String:
 	if not Codec.valid_event(cfg.id) or cfg.name.strip_edges().is_empty() or cfg.name.length() > 36:
 		return "活动名限 1–36 字，ID 限 3–48 位大写字母、数字、横线或下划线，首位为字母或数字"
@@ -50,6 +57,10 @@ static func check_config(cfg: Dictionary) -> String:
 		return "请检查活动日期，格式为 YYYY-MM-DD，也可留空"
 	if not Codec.matches(cfg.form_url,"^https://[^ /?#]+/[^ ]*$"):
 		return "请填写完整的 HTTPS 问卷链接"
+	var claim:String=cfg.get("claim_url","")
+	if not claim.is_empty():
+		var issue:=claim_issue(claim)
+		if issue: return issue
 	var banner:String=cfg.get("banner_url","")
 	if not banner.is_empty() and not Codec.matches(banner,"^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/[^\\s]+$"):
 		return "请填写完整的 HTTPS 横幅图片直链，或留空使用默认插画"
@@ -114,6 +125,17 @@ func setup(cfg: Dictionary) -> bool:
 	if issue:
 		return _fail(issue)
 	return _commit({"kind":"setup","config":cfg.duplicate(true)})
+
+# A locked event may still need its public entry point. Never accept
+# caller-provided changes to the draw configuration on this path.
+func set_claim_url(url:String) -> bool:
+	if not locked() or config.is_empty() or blocked: return false
+	var issue:=claim_issue(url)
+	if issue: return _fail(issue)
+	if config.get("claim_url","")==url: return true
+	var updated:=config.duplicate(true)
+	updated.claim_url=url
+	return _commit({"kind":"setup","config":updated})
 
 func locked() -> bool:
 	return not fingerprint.is_empty()
