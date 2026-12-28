@@ -1,7 +1,5 @@
 "use strict";
 const el=id=>document.getElementById(id);
-const currentYear=new Date().getFullYear();
-el("year").textContent=currentYear;
 const local=location.protocol==="file:";
 let list=[],ticket=null,busy=false,copied=false;
 const current=()=>list[el("event").selectedIndex];
@@ -104,7 +102,6 @@ async function load(){
 function refresh(){
   const e=current();
   if(!e)return;
-  el("year").textContent=/^\d{4}-\d\d-\d\d$/.test(e.event_date)?e.event_date.slice(0,4):currentYear;
   const state=Lottery.status(e),soon=state==="尚未开始";
   el("state").textContent=state+"  ·  "+(soon?e.start:e.end).slice(0,16)+(soon?" 开始":" 截止")+"（北京时间）";
   el("issue").disabled=busy||state!=="开放报名";

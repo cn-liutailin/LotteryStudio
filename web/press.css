@@ -19,12 +19,7 @@ button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9
 .face{position:absolute;inset:9% 6.2% 22%;display:grid;grid-template-columns:1fr 25% auto;align-items:center;gap:3cqi;white-space:nowrap}
 .brand{display:flex;align-items:center;gap:2cqi;font:normal 700 3.85cqi/1 Arial,sans-serif;letter-spacing:-.035em;text-shadow:0 1px #fff}
 .brand svg{width:8.4cqi;height:8.4cqi;flex:none;filter:drop-shadow(0 1px 0 #fff)}
-.year-mark{display:flex;align-items:center;gap:1.15cqi;margin-top:1cqi}
-.year-mark small{font:700 max(10px,2.85cqi)/1 Arial,sans-serif;letter-spacing:.16em;padding-left:.16em;font-variant-numeric:tabular-nums}
-.year-mark i{display:flex;align-items:center;flex:1;gap:.75cqi;filter:drop-shadow(0 1px 0 #fff9)}
-.year-mark i:last-child{transform:scaleX(-1)}
-.year-mark i:before{content:"";flex:1;height:1.5px;background:#203456;clip-path:polygon(0 50%,100% 0,100% 100%)}
-.year-mark i:after{content:"";width:2.7cqi;aspect-ratio:1;background:#de8b28;clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+.wordmark small{display:block;margin-top:1.05cqi;font:700 max(9px,2.7cqi)/1 Arial,sans-serif;letter-spacing:.15em;color:#50617a}
 .panel{background:linear-gradient(#131f2c,#273d45);display:flex;align-items:center;justify-content:center;gap:1.3cqi;height:clamp(27px,8cqi,34px);font:700 max(10px,2.85cqi)/1 Consolas,monospace;letter-spacing:.08em;color:#b7ffd4;text-shadow:0 0 6px #70ffc0a1;border:2px solid #374147;border-radius:7px;box-shadow:0 2px 1px white,0 -2px 1px #a7a294,inset 0 3px 6px #0009;position:relative}
 .panel:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 2px,#0002 2px 3px)}
 #lamp{height:7px;width:7px;border-radius:50%;background:#84ffab;box-shadow:0 0 8px #a3ffbf}
