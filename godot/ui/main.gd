@@ -914,7 +914,7 @@ func show_join():
 	view.mode="join"
 	view.qr=qr
 	view.erase("item_name")
-	view.title="请扫码领号参与活动抽奖"
+	view.title="请扫码领号\n参与活动抽奖"
 	view.hint=""
 	view.footer=""
 	show_section(0)

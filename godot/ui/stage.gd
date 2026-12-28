@@ -288,19 +288,13 @@ func _draw():
 	var white_mix:=float(effects.level>=.54)
 	var title_color:=INK.lerp(Color.WHITE,white_mix)
 	var detail_color:=Color("654d89").lerp(Color("f5f0ff"),white_mix)
-	var item:String=view.get("item_name","")
-	if view.mode=="ready" and view.title.contains("\n"):
-		var lines:=str(view.title).split("\n",false,1)
-		var room:=w-410.
-		var widest:=maxf(font.get_string_size(lines[0],HORIZONTAL_ALIGNMENT_LEFT,-1,48).x,font.get_string_size(lines[1],HORIZONTAL_ALIGNMENT_LEFT,-1,48).x)
-		var fs:=clampi(floori(48.*room/maxf(1.,widest)),1,48)
-		_word(lines[0],Vector2(cx,95.-fs*.60),fs,title_color,room)
-		_word(lines[1],Vector2(cx,95.+fs*.60),fs,title_color,room)
-	elif item.is_empty():
-		_word(view.title,Vector2(cx,110 if view.mode=="join" else 95),60 if view.mode=="join" else 56,title_color,w-410)
+	var lines:=str(view.title).split("\n",true,1)
+	var detail:String=lines[1] if lines.size()>1 else view.get("item_name","")
+	if detail.is_empty():
+		_word(lines[0],Vector2(cx,95),56,title_color,w-410)
 	else:
-		_word(view.title,Vector2(cx,64),52,title_color,w-410)
-		_word(item,Vector2(cx,121),35,detail_color,w-410)
+		_word(lines[0],Vector2(cx,64),52,title_color,w-410)
+		_word(detail,Vector2(cx,121),35,detail_color,w-410)
 	if view.practice:
 		_word(view.get("practice_label","彩排模式"),Vector2(108,92),23,Color("856fa5").lerp(Color("e4d9ff"),white_mix),150)
 	var hint:String=view.hint

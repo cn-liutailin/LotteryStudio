@@ -31,5 +31,23 @@ func run():
 		for i in 4: await RenderingServer.frame_post_draw
 		var dir:=OS.get_environment("CAP_DIR")
 		if dir: surface.get_texture().get_image().save_png(dir.path_join("title-%d.png"%dims.x))
+		# Compare identical text against the draw screen, including color and baselines.
+		var header:=Rect2i(0,0,dims.x,92)
+		for text in [title,"校园晚会"]:
+			var parts:PackedStringArray=text.split("\n")
+			var reference:PackedByteArray
+			for mode in ["charge","ready"]:
+				stage.view.mode=mode
+				stage.view.title=parts[0] if mode=="charge" else text
+				stage.view.item_name=parts[1] if mode=="charge" and parts.size()>1 else ""
+				stage.sync_frame(0.)
+				for i in 3: await RenderingServer.frame_post_draw
+				var pixels:=surface.get_texture().get_image().get_region(header).get_data()
+				if mode=="charge":
+					reference=pixels
+				elif pixels!=reference:
+					printerr("Mismatched title ",dims,text)
+					quit(1)
+					return
 	print("Stage titles PASS")
 	quit()
