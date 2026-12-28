@@ -458,6 +458,23 @@ func run():
 			check(main.scroll.get_global_rect().encloses(main.body.find_child(control,true,false).get_global_rect()),control+" scrolled into view")
 		if OS.get_environment("LS_IMAGES")!="":
 			surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("delete-%d.png"%dims.x))
+	main.show_section(4)
+	for dims in [Vector2i(440,490),Vector2i(1024,600),Vector2i(1320,810)]:
+		root.size=dims
+		await settle()
+		fit("audio controls")
+	main.body.find_child("MuteAudio",true,false).button_pressed=false
+	main.view.black=false
+	main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="试播开奖")[0].pressed.emit()
+	await settle()
+	var frame=main.body.find_child("AuditionFrame",true,false)
+	check(frame.visible and main.audition.playing,"private audition")
+	main.scroll.ensure_control_visible(frame)
+	await settle()
+	if OS.get_environment("LS_IMAGES")!="":
+		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("audio.png"))
+	main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="停止试播")[0].pressed.emit()
+	check(not frame.visible and not main.audition.busy(),"stop audition")
 	print("LAYOUT ",count," checks, failures ",failures)
 	quit(1 if failures else 0)
 

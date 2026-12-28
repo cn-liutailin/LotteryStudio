@@ -25,7 +25,7 @@ func run():
 	main.view.mode="result"
 	main.play("reveal")
 	check(player.pickup.playing,"no hard cut")
-	check(player.playing and player.stream.stereo and is_equal_approx(player.stream.get_length(),7.4),"stereo playback")
+	check(player.playing and player.stream.stereo and is_equal_approx(player.stream.get_length(),8.),"stereo playback")
 	main._process(0.)
 	check(player.playing,"continue")
 	await create_timer(.12).timeout
@@ -52,7 +52,25 @@ func run():
 	main.muted=true
 	main._process(0.)
 	check(not player.pickup.playing,"mute both voices")
+	player.cue("reveal",10,true,100)
+	check(player.revealing() and not player.playing,"pending reveal")
+	main._process(0.)
+	check(not player.busy(),"mute cancels delayed playback")
+	check(Cue.pose(Cue.POP-.02)==Cue.FREEZE and Cue.pose(Cue.POP)==Cue.POP,"hit stop")
+	for n in [1,2,5,6,7,10,12,1000]:
+		player.cue("reveal",n,true)
+		var stamps=player.events.filter(func(e):return e.clip in [Chimes.LEFT,Chimes.RIGHT,Chimes.PAPER])
+		check(stamps.size()==(0 if n==1 else (n if n<=10 else 5)),"stamp count "+str(n))
+		check(player.events.back().at+Chimes.SEAL.get_length()<=player.stream.get_length(),"tail fits")
+		check(player.stream==Chimes.PA,"venue mix")
+	player.cue("reveal",10,false,40)
+	await create_timer(.12).timeout
+	check(player.playing and player.due_ms<0,"delayed playback")
+	player.seek(Cue.LAND)
+	await create_timer(.17).timeout
+	check(player.voices.any(func(v):return v.playing),"ticket layer playing")
 	player.stop_all()
+	check(not player.voices.any(func(v):return v.playing),"ticket layer stopped")
 	main.free()
 	player.queue_free()
 	await create_timer(.4).timeout

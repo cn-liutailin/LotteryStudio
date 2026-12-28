@@ -72,7 +72,7 @@ void fragment(){
 			c=mix(vec3(.945,.961,1.),vec3(.659,.698,.847),shadow);
 			c=mix(c,vec3(.451,.49,.659),deep);
 		}
-		c+=heat*shine(local.y,.048)*vec3(.42,.54,.72);
+		c+=heat*shine(local.y,.048)*vec3(.92,.62,.19);
 	}
 	ALBEDO=clamp(c + (companion ? .2 : 1.)*(.22*rim + .53*flash),vec3(0.),vec3(1.));
 }

@@ -21,7 +21,7 @@ func run():
 	root.add_child(main)
 	main.muted=true
 	check(main.active==null and main.mode=="setup","empty workbench")
-	var fields=main.body.find_children("*","LineEdit",true,false)
+	var fields=event_inputs(main.body)
 	var title=main.body.find_child("EventTitle",true,false)
 	check(fields.size()==7 and title.text=="" and fields[1].text=="" and fields[2].text=="","no fabricated event")
 	var cfg:=event_template()
@@ -75,7 +75,7 @@ func run():
 	check(exported.events[0].banner_url==cfg.banner_url,"event banner survives storage and export")
 	check(exported.events[0].name==cfg.name and exported.events[0].ticket_title==manual,"ticket breaks survive export with flat event name")
 	check(main.id_names[cfg.id]==cfg.name and main.body.find_child("EventTitle",true,false).text==manual,"list and editor have distinct formats")
-	var edit_fields=main.body.find_children("*","LineEdit",true,false)
+	var edit_fields=event_inputs(main.body)
 	check(edit_fields[3].text==cfg.banner_url,"edit form restores the saved URL")
 	main.body.find_child("EventTitle",true,false).text=cfg.name
 	main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="保存活动")[0].pressed.emit()
@@ -84,7 +84,21 @@ func run():
 	for person in people:
 		person.merge(main.Codec.identifiers(cfg.id,person.type,person.id),true)
 		person.display=person.ticket
-	check(main.active.lock_pool(people,"synthetic"),"test pool")
+	check(main.active.lock_pool(people,"fixture"),"test pool")
+	main.show_section(4)
+	var saved_view=main.view.duplicate(true)
+	var saved_revision=main.active.storage.revision
+	main.muted=false
+	main.body.find_child("AudioOffset",true,false).value=90
+	main.body.find_child("VenueMix",true,false).button_pressed=true
+	main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="试播开奖")[0].pressed.emit()
+	check(main.audition.due_ms>=0 and main.audition.stream==main.Chimes.PA,"calibrated PA test")
+	check(main.view==saved_view and main.active.storage.revision==saved_revision,"test playback isolated")
+	main.toggle_black()
+	main._process(0.)
+	check(not main.audition.busy(),"blackout cancels test")
+	main.toggle_black()
+	main.muted=true
 	main.show_section(0)
 	var titles:=["第一轮抽奖","第二轮抽奖","第三轮抽奖"]
 	for i in 3:
@@ -182,16 +196,27 @@ func run():
 	var cue=stage.Timing
 	stage.sync_frame(start+cue.CHARGE)
 	check(stage.effects.visible and rig.lens.cull_mask==rig.HERO and not rig.stamp.visible,"capsule in isolation")
+	var last_size:=5.36
 	for i in 4:
 		stage.sync_frame(start+cue.CHARGE+cue.BEATS[i]+.135)
-		check(rig.prize.scale.x>5.36*(1.09+.07*i) and rig.upper.position.y<.02,"four distinct charge beats")
+		check(rig.prize.scale.x>last_size+.14 and rig.prize.scale.x<6.4,"progressive charge")
+		check((rig.upper.position.y>.02)==(i>=2),"seam only on final pair")
+		check((rig.upper.position.x>.01)==(i==1),"second latch shifts")
+		last_size=rig.prize.scale.x
+	stage.sync_frame(start+stage.POP-.09)
+	var held=rig.prize.transform
 	stage.sync_frame(start+stage.POP-.04)
-	check(rig.prize.visible and not rig.stamp.visible and rig.prize.scale.x<4.1 and rig.upper.position.y>.045,"compressed and cracked")
+	check(rig.prize.visible and not rig.stamp.visible and rig.prize.transform.is_equal_approx(held) and rig.prize.scale.x<4.7 and rig.upper.position.y>.045,"compressed and cracked")
+	stage.sync_frame(start+stage.POP+.03)
+	check(rig.upper.position.x<0. and is_zero_approx(rig.lower.position.x),"delayed cup")
 	stage.sync_frame(start+stage.POP+.22)
 	check(rig.upper.position.x<0 and rig.lower.position.x>0 and rig.lower.position.y<0 and not rig.stamp.visible,"opposite shell paths")
 	stage.sync_frame(start+cue.REWARD+.4)
 	check(not rig.prize.visible and rig.stamp.visible and rig.stamp.scale.x>2.,"foil star after shells clear")
+	stage.sync_frame(start+cue.REWARD+.94)
+	check(rig.eyes.size()==2 and rig.eyes[0].scale.y<.25,"hero blinks")
 	stage.sync_frame(start+stage.SHOW_NAMES-.33)
+	check(rig.eyes[1].scale.y>.9,"eyes open")
 	check(rig.stamp.visible and stage.effects.visible,"five star hold")
 	var stars=stage.stars
 	check(stars.models.size()==5 and stars.foils.size()==5,"five companions share one render target")
@@ -211,7 +236,10 @@ func run():
 	var entry:Basis=stars.models[0].basis
 	stage.sync_frame(start+lerpf(cue.RELEASE,cue.LAND,.5))
 	check(stars.models[0].basis.z.z<-.9 and stars.models[4].basis.z.z>.8,"stars turn in 3D at staggered times")
+	stage.sync_frame(start+cue.REWARD+.94)
+	check(rig.eyes.size()==2 and rig.eyes[0].scale.y<.25,"hero blinks")
 	stage.sync_frame(start+stage.SHOW_NAMES-.33)
+	check(rig.eyes[1].scale.y>.9,"eyes open")
 	check(stars.models[0].basis.is_equal_approx(entry),"identical pose on replay")
 	check(cue.RELEASE>cue.REWARD+1.15 and cue.RELEASE<cue.SHOW_NAMES and cue.LAND>cue.SHOW_NAMES,"star handoff bridges the fade")
 	var tickets=stage.winners
@@ -461,3 +489,12 @@ func run():
 static func event_template() -> Dictionary:
 	return {"id":"STUDIO-DEMO","name":"测试活动","start":"2020-01-01 00:00:00","end":"2099-12-31 23:59:59","claim_url":"https://example.org/ticket","form_url":"https://example.org/form","prizes":[{"name":"星光幸运奖","total":30,"batch":10},{"name":"二等奖","total":5,"batch":5},{"name":"一等奖","total":1,"batch":1}]}
 
+
+func event_inputs(panel:Control) -> Array:
+	var inputs:=panel.find_children("*","LineEdit",true,false)
+	var ordered:=[]
+	for caption in ["活动 ID","领号链接","问卷链接","票根横幅","活动日期","报名开始","报名截止"]:
+		for entry in inputs:
+			if entry.accessibility_name.begins_with(caption+"，"):
+				ordered.append(entry)
+	return ordered

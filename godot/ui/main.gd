@@ -23,6 +23,10 @@ var screen:Window
 var stage:Control
 var sound:Chimes
 var muted := false
+var venue_mix:=false
+var audio_offset:=0
+var audition:Chimes
+var audition_frame:AspectRatioContainer
 var palette := 0
 var view := {"black":false}
 const Portable=preload("res://core/portable.gd")
@@ -85,6 +89,8 @@ func _ready():
 		if dir.begins_with("event_") and eid!=Codec.DEMO and Codec.valid_event(eid):
 			id_names[eid]=settings.get_value("studio","events",{}).get(eid,eid)
 	display_index=clampi(int(settings.get_value("studio","display",1)),0,DisplayServer.get_screen_count()-1)
+	venue_mix=settings.get_value("studio","venue_mix",false)
+	audio_offset=clampi(int(settings.get_value("studio","audio_offset",0)),-250,250)
 	muted=settings.get_value("studio","mute",false)
 	palette=clampi(int(settings.get_value("studio","palette",0)),0,2)
 	low_motion=settings.get_value("studio","low_motion",false)
@@ -222,11 +228,14 @@ func present():
 	notify("已打开演出窗口，单屏预览按 Esc 关闭")
 
 func _process(delta):
-	if sound and (sound.playing or sound.pickup.playing):
+	if is_instance_valid(audition) and audition.busy() and (muted or view.get("black",false) or low_motion):
+		audition.stop_all()
+		audition_frame.hide()
+	if sound and sound.busy():
 		var mode_now:String=view.get("mode","")
 		if muted or view.get("black",false) or (sound.pickup.playing and mode_now not in ["charge","result"]):
 			sound.stop_all()
-		elif sound.stream==Chimes.REVEAL and sound.playing and (mode_now!="result" or view.get("skip",false)):
+		elif sound.revealing() and (mode_now!="result" or view.get("skip",false)):
 			sound.stop_all()
 	if auto_left>0:
 		if has_pending_action or view.black or section!=0 or view.mode!="result" or not single_mode:
@@ -306,12 +315,14 @@ func notify(msg:String,bad:=false):
 
 func play(cue:String):
 	if not muted and not view.black:
-		sound.cue(cue)
+		sound.cue(cue,view.get("recipients",[]).size(),venue_mix,audio_offset)
 
 func save_settings():
 	settings.set_value("studio","single_mode",single_mode)
 	settings.set_value("studio","events",id_names)
 	settings.set_value("studio","display",display_index)
+	settings.set_value("studio","venue_mix",venue_mix)
+	settings.set_value("studio","audio_offset",audio_offset)
 	settings.set_value("studio","mute",muted)
 	settings.set_value("studio","palette",palette)
 	settings.set_value("studio","low_motion",low_motion)
@@ -877,6 +888,8 @@ func display_round(index:int,at:int,skip:=false):
 	view.erase("item_t")
 	view.t=Time.get_ticks_msec()*0.001
 	view.skip=skip or low_motion
+	if not view.skip and not muted and not view.black:
+		view.t+=maxi(0,-audio_offset)*.001
 	view.hint="请凭截图及本人校园卡兑奖" if mode=="live" else ""
 	view.footer="" if page<0 else "第 %d / %d 页"%[page+1,ceili(r.keys_drawn.size()/10.0)]
 	if not skip:
@@ -1698,8 +1711,10 @@ func devices():
 			view.skip=true
 		save_settings())
 	var silence:=check(options," 关闭音效")
+	silence.name="MuteAudio"
 	silence.button_pressed=muted
 	silence.toggled.connect(func(on):muted=on;sound.stop_all();save_settings())
+	_audio_controls()
 	var files:=card(body)
 	label(files,"本机数据与校验",21)
 	var location:=wrap_label(files,"数据目录    "+("程序目录 / data" if OS.has_feature("template") else data_root),14,MUTED)
@@ -1754,3 +1769,72 @@ func preview_backup(path:String):
 			notify("文件已变化、目标已存在或无法写入，未恢复",true)
 			return
 		open_session(info.id,"live",{},1),"确认恢复")
+
+# Private, synthetic stage. Never publish a test draw or replace the projector view.
+func _audio_controls():
+	var box:=card(body)
+	label(box,"开奖音效与校准",20)
+	var opts:=flow(box,10)
+	var pa:=check(opts," 现场扩声")
+	pa.name="VenueMix"
+	pa.button_pressed=venue_mix
+	pa.toggled.connect(func(on):venue_mix=on;save_settings())
+	var offset:=label(opts,"",15,INK)
+	offset.custom_minimum_size.x=136
+	var slider:=HSlider.new()
+	slider.custom_minimum_size=Vector2(184,36)
+	slider.add_theme_stylebox_override("slider",flat(LILAC,4,Color.TRANSPARENT,3))
+	for style in ["grabber_area","grabber_area_highlight"]:
+		slider.add_theme_stylebox_override(style,flat(VIOLET,4,Color.TRANSPARENT,3))
+	var knob:=Image.create(40,40,false,Image.FORMAT_RGBA8)
+	for y in 40:
+		for x in 40:
+			var d:=Vector2(x-19.5,y-19.5).length()
+			knob.set_pixel(x,y,Color(Color.WHITE if d<12. else VIOLET,1.-smoothstep(18.,20.,d)))
+	knob.resize(20,20,Image.INTERPOLATE_LANCZOS)
+	var thumb:=ImageTexture.create_from_image(knob)
+	slider.add_theme_icon_override("grabber",thumb)
+	slider.add_theme_icon_override("grabber_highlight",thumb)
+	slider.name="AudioOffset"
+	slider.min_value=-250
+	slider.max_value=250
+	slider.step=10
+	slider.value=audio_offset
+	slider.accessibility_name="开奖声音偏移（毫秒）"
+	mount(opts,slider)
+	var describe:=func():
+		offset.text="声音同步" if audio_offset==0 else "声音%s %d ms"%[("提前" if audio_offset<0 else "延后"),absi(audio_offset)]
+	describe.call()
+	slider.value_changed.connect(func(v):audio_offset=int(v);describe.call();save_settings())
+	button(opts,"归零",func():slider.value=0)
+	hint(box,"现场扩声会减少低频和混响。声音比画面早时向右调，声音晚时向左调。下次揭晓或试播时生效。")
+	var actions:=flow(box)
+	hint(box,"模拟名单仅在工作台显示，声音通过当前音响播放。")
+	var frame:=AspectRatioContainer.new()
+	frame.name="AuditionFrame"
+	frame.ratio=16./9.
+	frame.stretch_mode=AspectRatioContainer.STRETCH_FIT
+	frame.custom_minimum_size.y=246
+	mount(box,frame)
+	frame.hide()
+	var preview:=Stage.new()
+	frame.add_child(preview)
+	audition=mount(box,Chimes.new())
+	audition_frame=frame
+	audition.finished.connect(frame.hide)
+	var demo:={"mode":"result","skip":false,"practice":false,"title":"音画校准","hint":"","footer":"","item_name":"模拟开奖","single":false,"total":10,"offset":0,"recipients":[],"still":false}
+	for i in 10:
+		demo.recipients.append({"name":"嘉宾 %02d"%(i+1),"tail":str(1000+i),"ticket":"A%04d"%(i+1)})
+	var halt:=func():
+		audition.stop_all()
+		frame.hide()
+	button(actions,"试播开奖",func():
+		if muted or view.black or low_motion or sound.busy() or view.get("mode","")=="charge":
+			notify("请在非开奖时试播，并关闭静音、黑屏和精简动效。",true)
+			return
+		demo.t=Time.get_ticks_msec()*.001+maxi(0,-audio_offset)*.001
+		demo.palette=palette
+		preview.view=demo
+		frame.show()
+		audition.cue("reveal",10,venue_mix,audio_offset),true)
+	button(actions,"停止试播",halt)

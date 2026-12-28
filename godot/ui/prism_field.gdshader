@@ -50,13 +50,13 @@ void fragment(){
 	float angle=atan(q.y,q.x)/TAU+.5;
 	float open=max(0.,after);
 	float nova=step(0.,after)*exp(-4.7*open);
-	float shafts=.45*convergence+.45*smoothstep(0.,.16,after);
+	float shafts=.14*convergence*(1.-impact)+.79*step(0.,after);
 	shafts*=1.-.36*smoothstep(.96,1.66,after);
-	float motion=.78*convergence+.22*smoothstep(0.,.09,after)-.62*smoothstep(.96,1.66,after);
+	float motion=.15*convergence*(1.-impact)+.85*step(0.,after)-.82*smoothstep(.48,1.46,after);
 	float safe=smoothstep(145.,254.,UV.y*900.)*(1.-smoothstep(670.,790.,UV.y*900.));
 	float haze=exp(-dot(q/vec2(455.,295.),q/vec2(455.,295.)));
 	color+=level*vec3(.095,.06,.25)*haze;
-	color+=vec3(.46,.57,.75)*(.22+.29*charge+.30*convergence)*exp(-r*r/49000.);
+	color+=vec3(.46,.57,.75)*(.14+.16*charge+.15*convergence)*(1.-impact)*exp(-r*r/49000.);
 	// Eighteen moving blades with softened ends; leave the title and footer clear.
 	float lane=angle*18.+clock*.35;
 	float sector=fract(lane);
@@ -77,7 +77,8 @@ void fragment(){
 	float speed=(1.-smoothstep(weight-aa,weight+aa,stroke))*travel*step(.28,seed);
 	color=mix(color,pastel(floor(seed*31.)),speed*motion*safe);
 	color+=vec3(.47,.68,.95)*nova*exp(-r*r/208000.)*safe;
-	color+=vec3(.38,.26,.42)*impact*haze*safe;
+	color*=1.-.43*impact*safe;
+	color+=vec3(1.,.76,.28)*exp(-dot(q/vec2(204.,17.),q/vec2(204.,17.)))*impact;
 	float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))-.5;
 	// Keep the cabinet in view as the hero takes over. Fade to clean paper on exit.
 	color+=grain*.003;

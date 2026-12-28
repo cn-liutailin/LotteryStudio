@@ -11,6 +11,7 @@ const CRACK := CHARGE + 1.472
 const IMPACT := CRACK + .455
 const STRIKE := .062
 const POP := IMPACT + 3. * STRIKE
+const FREEZE := POP - .096
 const THROW := .660
 const REWARD := POP + THROW
 const SPIN := 1.30
@@ -50,3 +51,11 @@ static func dim(t:float) -> float:
 
 static func lift(t:float) -> float:
 	return 19.*smoothstep(CHARGE,CHARGE+.85,t)
+
+# Sample every animated layer at the same held pose, including foil highlights.
+static func pose(t:float) -> float:
+	return FREEZE if t>=FREEZE and t<POP else t
+
+static func recoil(t:float) -> Vector2:
+	var u:=phase(t,POP,.115)
+	return Vector2(sin(TAU*u*2.),sin(TAU*u*1.5))*5.*(1.-u)

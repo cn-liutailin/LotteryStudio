@@ -159,7 +159,8 @@ func sync_frame(clock:float):
 	var room:=1.+.85*smoothstep(Timing.CRACK,POP,age)
 	machine.lens.size=6.28*room
 	toy.size=Vector2.ONE*659.*.84*room*sc
-	toy.position=origin+center*sc-toy.size*.5
+	toy.size*=1.-.024*sin(PI*Timing.phase(age,POP,.18))
+	toy.position=origin+(center+Timing.recoil(age))*sc-toy.size*.5
 	if view.mode!="join":
 		machine.update_show(now,view.mode=="charge",age,skin,still)
 	if toy.visible:

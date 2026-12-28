@@ -106,6 +106,10 @@ func _light(s,i:int,t:float):
 	var launch:=Cue.takeoff(i,count==1)
 	if t<launch:
 		var grow:=1.+2.7*pow(born-1.,3.)+1.7*pow(born-1.,2.)
+		var salute:=sin(PI*Cue.phase(t,Cue.LIGHTS+.36,.31))
+		grow+=salute*(.14 if i==4 else .046)
+		if i==4 and salute>.01:
+			FX.spark(s,start+Vector2(29.,-29.),23.*salute,WHITE,.27)
 		var wind:=smoothstep(launch-.072,launch,t)
 		start.y+=24.*(1.-born)-12.*sin(PI*born)+9.*wind
 		s.stars.paint(s,i,start,radius*grow)
@@ -322,8 +326,9 @@ func _stamp(s,index:int,at:Vector2,r:float,t:float,voided:bool):
 func _ticket(s,person:Dictionary,i:int,t:float):
 	var punch:=stamp_center()
 	var r:=minf(cell.y*.448,cell.x*.081)
-	var k:=smoothstep(.105,.528,t)
-	var h:=cell.y*(.85+.15*smoothstep(.0,.24,t)+.028*_pulse(t-.265))
+	var k:=smoothstep(.086,.488,t)
+	var settle:=_pulse(t+hit(i)-hit(count-1)-.48)
+	var h:=cell.y*(.85+.15*smoothstep(.0,.24,t)+.028*_pulse(t-.265)+.031*settle)
 	var width:=lerpf(r*1.95,cell.x,k)+8.*_pulse(t-.40)
 	var rect:=Rect2(Vector2(-cell.x*.5,-h*.5),Vector2(width,h))
 	var split:=cell.x*.014

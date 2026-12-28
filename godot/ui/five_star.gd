@@ -49,7 +49,7 @@ func setup(texture:Texture2D):
 		seeds.append(Vector4(rng.randf(),rng.randf(),rng.randf(),rng.randf()))
 
 func sample_at(age:float,origin:Vector2,width:float,sc:float):
-	t=age
+	t=Cue.pose(age)
 	level=Cue.dim(t)
 	visible=t>=Cue.LAUNCH and t<Cue.SHOW_NAMES
 	if not visible: return
@@ -58,7 +58,7 @@ func sample_at(age:float,origin:Vector2,width:float,sc:float):
 	position=origin
 	size=Vector2(width,900.)*sc
 	var lift:=Cue.lift(t)*(1.-smoothstep(Cue.POP,Cue.REWARD,t))
-	focus=Vector2(width*.5,440.-lift)
+	focus=Vector2(width*.5,440.-lift)+Cue.recoil(t)
 	var power:=smoothstep(Cue.CHARGE,Cue.CRACK,t)
 	var beat:=Cue.beat(t)
 	if beat>=0:
@@ -68,7 +68,7 @@ func sample_at(age:float,origin:Vector2,width:float,sc:float):
 	shader_mat.set_shader_parameter("level",level)
 	shader_mat.set_shader_parameter("charge",power)
 	shader_mat.set_shader_parameter("convergence",smoothstep(Cue.CRACK,Cue.CRACK+.22,t))
-	shader_mat.set_shader_parameter("impact",float(t>=Cue.IMPACT and t<Cue.POP))
+	shader_mat.set_shader_parameter("impact",smoothstep(Cue.IMPACT,Cue.FREEZE,t) if t<Cue.POP else 0.)
 	shader_mat.set_shader_parameter("lift",lift)
 	shader_mat.set_shader_parameter("after",t-Cue.POP)
 	queue_redraw()
@@ -84,7 +84,8 @@ func _draw():
 		var growth:=Cue.ease(time*.95)
 		var pos:=Vector2.from_angle(p.x*TAU+time*.16)*(88.+(94.+p.y*196.)*growth)
 		pos.y*=.67
-		var light:=(.58+.42*sin(7.*time+p.w*TAU))*growth*level
+		pos*=1.-.89*smoothstep(Cue.CRACK-.15,Cue.FREEZE,t)
+		var light:=(.58+.42*sin(7.*time+p.w*TAU))*growth*level*(1.-smoothstep(Cue.IMPACT,Cue.FREEZE,t))
 		spark(self,pos,5.+9.*p.z,Color(FX[i%7],light),.08)
 	for i in Cue.BEATS.size():
 		var v:float=time-Cue.BEATS[i]
@@ -213,16 +214,16 @@ func _spray(after:float):
 			draw_colored_polygon(PackedVector2Array([at-half_width,end-half_width,end+half_width,at+half_width]),color)
 
 func foreground(s:Control):
-	if t>=Cue.CRACK and t<Cue.POP:
+	if t>=Cue.CRACK and t<Cue.FREEZE:
 		_lightning(s)
 
 func _lightning(s:Control):
-	var k:=Cue.ease((t-Cue.CRACK)/.4)
+	var k:=Cue.ease((t-Cue.CRACK)/.4)*(1.-smoothstep(Cue.IMPACT,Cue.FREEZE,t))
 	# Three short, local impact accents instead of full-screen black/white strobing.
 	var hit:=floori((t-Cue.IMPACT)/Cue.STRIKE)
 	if hit>=0:
 		var shade:Color=[INK,WHITE,FX[1]][mini(2,hit)]
-		spark(s,Vector2.ZERO,220.+hit*17.,Color(shade,.82),.17*hit,12,3.)
+		spark(s,Vector2.ZERO,122.*k+hit*5.,Color(shade,.82),.17*hit,12,3.)
 	var tick:=floori((t-Cue.CRACK)*20.)
 	for i in 6:
 		var v:=Vector2.from_angle((i+.26)*TAU/6.+.2*seeds[i+tick].z)
@@ -238,7 +239,7 @@ func _lightning(s:Control):
 		s.draw_polyline(path,WHITE,1.8,true)
 	for i in 8:
 		var axis:=Vector2.from_angle(i*PI*.25)
-		var radius:float=[552.,245.,251.,256.][i%4]*(.47+.53*k)
+		var radius:float=[285.,174.,178.,188.][i%4]*(.47+.53*k)
 		var width:float=[20.,9.,15.,9.][i%4]*(.24+.76*k)
 		for j in 2:
 			var wing:=axis.orthogonal()*width*(1. if j==0 else .56)

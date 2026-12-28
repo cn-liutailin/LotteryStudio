@@ -112,13 +112,19 @@ def room(x):
         out[:,side]+=np.fft.irfft(np.fft.rfft(src,size)*np.fft.rfft(ir,size),size)[:n]
     return out
 
-def render(name,drive,fade):
+def render(name,drive,fade,venue=False):
     x=room(mix)
     if name=="reveal":
         # Pull the room down with the near-silence before the release.
         time=clock(len(mix)/rate)
         x*=np.interp(time,[impact-.06,impact+.045,pop-.026,pop],[1,.32,.32,1])[:,None]
-    x=stereo_mix(name,x,args.engine)
+    x=stereo_mix(name,x,args.engine,venue)
+    if name=="reveal":
+        # Keep headroom for the latch, pressure release and fifth light.
+        gain_db=np.interp(time,[0,.88,1,1.62,1.71,2.12,2.49,2.74,2.86,3.49,3.67,3.714,3.808,3.823,3.94,4.36,4.48,4.84,5.20,5.24,5.43,5.71],
+                         [0,0,-2,-2,-3,-2.6,-3.9,-3.9,-2,-1,-6,-18,-18,1,1,-2,0,-1,-1,1,0,-2])
+        x*=10**(gain_db[:,None]/20)
+        if venue: name="reveal_pa"
     # Keep impact transients, only round the loudest peaks.
     x=.93*np.tanh(x*drive)
     x[-round(rate*fade):]*=np.cos(np.linspace(0,np.pi/2,round(rate*fade)))[:,None]**2
@@ -132,11 +138,13 @@ def prize(at):
     # A single resolving flourish. The five smaller lights inherit its timbre.
     bloom(at,root/4,.42,.21)
     whoosh(at,.67,.053,.14,1.34)
-    for i,f in enumerate([2,2.5,3,4,5]):
-        mallet(at+.03+.086*i,root*f,.295-.019*i,(-1)**i*.31,.38)
+    for i,f in enumerate([1,2,2.5,3,4]):
+        mallet(at+.012+.009*i,root*f,.208-.012*i,(-1)**i*.31,.40)
     halo(at,1.38,[root,root*1.5,root*2,root*2.5],.047,.22)
     for i,f in enumerate([4,5,6,8,10]):
-        mallet(at+.39+.09*i,root*f,.145-i*.011,(i-2)*.29,.24)
+        mallet(at+.39+.09*i,root*f,.132+i*.008,(i-2)*.24,.24)
+    mallet(at+.75,root*5,.19,0,.48)
+    halo(at+.74,.88,[root*2,root*3,root*5],.046,.15)
     glitter(at+.46,.77,.054,14)
 
 # Confirmation and reduced-motion reveal use the same room and instrument.
@@ -151,10 +159,16 @@ mix=np.zeros((round(3.18*rate),2))
 prize(.015)
 render("draw_win",1.02,.45)
 
-mix=np.zeros((round(7.40*rate),2))
+# Print the four effects buses together for sample-accurate playback. The score
+# and reverb sends are added by capsule_mix. UI follows actual runtime attendance.
+bus_db={"mechanical":0., "energy":0., "impact":0., "reward":0.}
+buses={name:np.zeros((8*rate,2)) for name in bus_db}
+mix=buses["mechanical"]
 # A soft pickup instead of an abrupt ratchet. The latch clicks into the tray.
 halo(0,1.58,[root,root*1.5,root*2],.043,.46)
 whoosh(0,.48,.033,.51,1.1)
+for j in range(4):
+    tap(.043+j*.041,670-54*j,.036+j*.012,-.12)
 tap(.19,505,.102,-.18)
 tap(.235,331,.168,.1)
 mallet(.248,root*2,.145,-.09,.22)
@@ -162,6 +176,7 @@ for at,f,g,pan in [(.49,307,.275,0),(.68,397,.162,-.14),(.87,455,.085,.13)]:
     tap(at,f,g,pan)
     tap(at+.013,1.46*f,g*.28,-pan)
     bloom(at,root*.5,g*.88,.072)
+mix=buses["energy"]
 # A soft suction leads into a broad lift, then a sustained, rising harmonic field.
 whoosh(.55,.8,.049,.51,.84)
 whoosh(launch-.036,.76,.032,.37,1.6,.16)
@@ -180,6 +195,10 @@ for i,(offset,pitch) in enumerate(zip(beats,[2,2.25,2.5,3])):
     mallet(at+.003,pitch*root,.306*g,pan,.246)
     for j in range(3):
         tap(at+.009+j*.067,365+27*i+rng.uniform(-31,31),.123*g*(.58**j),pan*(-1)**j)
+    if i:
+        tap(at+.115,700+i*114,.083+i*.021,-pan)
+    if i==3:
+        tap(at+.227,470,.22)
     glitter(at+.046,.18,.033*g,3+i)
 # Pull the entire space inward, leave a short breath before the shell parts.
 whoosh(charge+.32,1.59,.055,.924,1.43)
@@ -191,7 +210,13 @@ tap(impact,1120,.138)
 for i in range(2):
     tap(impact+(i+1)*.062,1320+i*120,.047-i*.018)
 # Bloom from one shared transient into separated shell halves and a reward.
-whoosh(pop-.063,.544,.093,.146,1.18)
+whoosh(pop-.31,.20,.081,.68,1.48)
+mix=buses["impact"]
+tap(pop-.003,1490,.194)
+whoosh(pop,.544,.095,.146,1.18)
+t=clock(.275)
+add(pop, .42*shape(t,.001,.062)*np.sin(tau*(106*t+1.73*(1-np.exp(-t/.014)))))
+add(pop+.004,.16*cloud(t,3120,.72)*shape(t,.0005,.017))
 tap(pop,275,.385)
 tap(pop+.008,820,.242)
 bloom(pop+.006,root*.25,.71,.235)
@@ -203,11 +228,55 @@ for i,f in enumerate([1,1.5,2,2.5]):
     mallet(pop+.018+.019*i,root*f,.235,(-1)**i*.25,.44)
 halo(pop,.97,[root,root*1.5,root*2,root*3],.057,.33)
 glitter(pop+.071,.57,.092,17)
+mix=buses["reward"]
 prize(reward)
+mix=sum(buses[k]*10**(db/20) for k,db in bus_db.items())
+room_state=rng.bit_generator.state
 out=render("reveal",1.20,.84)
-for a,b in [(0,launch),(launch,charge),(charge,crack),(crack,impact),(impact,pop),(pop,reward),(reward,7.40)]:
+rng.bit_generator.state=room_state
+render("reveal",1.20,.84,True)
+
+# Separate cues follow the live ticket count. Dry enough to leave room for speech.
+def clip(name,source=None):
+    x=.85*np.tanh(room(mix)) if source is None else source.copy()
+    x[-882:]*=np.linspace(1,0,882)[:,None]
+    with wave.open(str(ui/(name+".wav")),"wb") as dest:
+        dest.setparams((2,2,rate,0,"NONE","not compressed"))
+        dest.writeframes(np.rint(x*32767).astype("<i2").tobytes())
+    return x
+
+mix=np.zeros_like(out[:round(.39*rate)])
+whoosh(0,.35,.046,.39,1.95)
+trail=clip("star_trail")
+mix=np.zeros_like(out[:round(.36*rate)])
+tap(0,522,.123)
+bloom(.004,196,.079,.036)
+t=clock(.213)
+add(.093,.041*cloud(t,2200,.82)*np.sin(np.pi*t/.213)**2*(.77+.23*np.sin(t*153)))
+paper=clip("paper")
+clip("paper_left",paper*np.sqrt([1.32,.68]))
+clip("paper_right",paper*np.sqrt([.68,1.32]))
+mix=np.zeros_like(out[:round(.52*rate)])
+mallet(0,root*2,.148,0,.092)
+mallet(.012,root*3,.105,0,.084)
+tap(.004,294,.09)
+seal=clip("seal")
+def overlay(at,clip,pan=0):
+    start=round(rate*at)
+    n=min(len(clip),len(out)-start)
+    out[start:start+n]+=clip[:n]*np.sqrt([1-pan,1+pan])
+overlay(5.713,trail)
+overlay(6.238,trail)
+for i in range(10):
+    overlay(6.153+.05*(i%5)+.56*(i//5),paper,-.32 if i<5 else .32)
+overlay(7.393,seal)
+assert np.max(abs(out))<1
+for a,b in [(0,launch),(launch,charge),(charge,crack),(crack,impact),(impact,pop),(pop,reward),(reward,8.00)]:
     x=out[round(a*rate):round(b*rate)]
-    print(a,"stereo / mono RMS dB",np.round(20*np.log10([np.mean(x*x)**.5,np.mean(x.mean(axis=1)**2)**.5]),1))
+    rms=np.sqrt(np.mean(x*x))
+    mono=np.sqrt(np.mean(x.mean(axis=1)**2))
+    assert np.isfinite(x).all() and mono>.6*rms>0, (a,"mono fold-down")
+    print(a,"stereo / mono RMS dB",np.round(20*np.log10([rms,mono]),1))
 
 # Optional operator preview: model a reveal pressed 650 ms after confirmation.
 if __name__=="__main__":
@@ -219,6 +288,6 @@ if __name__=="__main__":
         demo=np.pad(out*10**(-6/20),((round(wait*rate),0),(0,0)))
         demo[:len(t)]+=pickup*gain[:,None]
         assert np.max(np.abs(demo))<1
-        with wave.open(str(Path(__file__).resolve().parents[1]/"docs"/"Capsule-Reveal-0.5.13.wav"),"wb") as dest:
+        with wave.open(str(Path(__file__).resolve().parents[1]/"docs"/"Capsule-Reveal-0.5.14.wav"),"wb") as dest:
             dest.setparams((2,2,rate,0,"NONE","not compressed"))
             dest.writeframes(np.rint(demo*32767).astype("<i2").tobytes())

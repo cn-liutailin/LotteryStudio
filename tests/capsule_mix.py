@@ -29,9 +29,10 @@ def score(name, frames):
             note(1,at+j*spacing,key,.51,level*(1-.035*j),(-.44 if j%2 else .29))
     def crown(at):
         strings(at,[48,55,64,71,74],.81,.185,.69)
-        harp(at+.048,[55,64,67,74,76,79],.071,.154)
+        harp(at+.022,[55,64,72],.016,.145)
         for j,key in enumerate([76,79,84,86,91]):
-            note(2,at+.39+j*.09,key,.57,.111,(j-2)*.30,.45)
+            note(2,at+.39+j*.09,key,.57,.091+j*.009,(j-2)*.27,.45)
+        note(2,at+.75,79,.72,.134,0,.52)
     if name=="draw_start":
         strings(.002,[48,55,64,67],.44,.123,.58)
         harp(.021,[48,55,64,67],.129,.158)
@@ -88,7 +89,7 @@ def chorus(x):
         y[:,side]=np.interp(n-offset,n,x[:,side],left=0)
     return .79*x+.21*y
 
-def stereo_mix(name,dry,engine):
+def stereo_mix(name,dry,engine,venue=False):
     strings,harp,keys=score(name,len(dry))
     if engine=="pedalboard":
         from pedalboard import (Pedalboard,Chorus,Delay,Reverb,HighpassFilter,
@@ -105,19 +106,21 @@ def stereo_mix(name,dry,engine):
     feed=shift(.36*dry+.84*strings+harp+keys+.34*taps,.034)
     if engine=="pedalboard":
         hall=fx(feed,HighpassFilter(cutoff_frequency_hz=180),
-                Reverb(room_size=.76,damping=.47,wet_level=1.,dry_level=0.,
+                Reverb(room_size=.54 if venue else .76,damping=.47,wet_level=1.,dry_level=0.,
                        width=1.,freeze_mode=0.), LowpassFilter(cutoff_frequency_hz=6600))
     else:
         hall=diffuse(feed)
     def rms(x):
         return np.sqrt(np.mean(x*x))
-    hall*=.38*rms(direct)/max(rms(hall),1e-8)
+    hall*=(.19 if venue else .38)*rms(direct)/max(rms(hall),1e-8)
     t=np.arange(len(dry))/RATE
     if name=="reveal":
         # Reverb ducks on contact and gives space back to the next flourish.
         hall*=np.interp(t,[0,.46,.49,.67,1.6,3.37,3.665,3.86,4.17,4.48,4.80,6.24],
                          [1,.92,.45,1,1.1,1.15,.18,.17,1.05,.68,1.05,1.3])[:,None]
     x=direct+hall
+    if venue:
+        x=band(x,74,13300)
     if engine=="pedalboard":
         x=fx(x,Compressor(threshold_db=-12.,ratio=1.7,attack_ms=28.,release_ms=160.))
     else:
