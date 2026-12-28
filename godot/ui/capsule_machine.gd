@@ -20,9 +20,19 @@ const TOON = """
 shader_type spatial;
 render_mode unshaded,cull_back;
 uniform vec4 base : source_color;
+uniform bool cabinet_panel = false;
+varying float left_facing;
+void vertex(){
+	left_facing = -NORMAL.x;
+}
 void fragment(){
 	vec3 n=normalize(NORMAL);
 	float l=dot(n,normalize(vec3(0.28,0.68,0.72)));
+	// Keep the broad left panel on the shadow side of the toon ramp.
+	// Fade back to moving light across the bevel in object space.
+	if (cabinet_panel) {
+		l = mix(l, -0.16, smoothstep(0.94, 0.999, left_facing));
+	}
 	float shadow=1.0-smoothstep(0.03,0.08,l);
 	float deep=1.0-smoothstep(-0.60,-0.50,l);
 	vec3 col=mix(base.rgb,base.rgb*vec3(0.73,0.64,0.86)+vec3(0.013,0.001,0.027),shadow);
@@ -80,13 +90,14 @@ var spinning:=false
 var rest_at:=-1.0
 var turns:=0.0
 
-func _paint(color:Color,outline:float=0.0) -> ShaderMaterial:
-	var id:=str([color,outline])
+func _paint(color:Color,outline:float=0.0,panel:=false) -> ShaderMaterial:
+	var id:=str([color,outline,panel])
 	if mats.has(id):
 		return mats[id]
 	var mat:=ShaderMaterial.new()
 	mat.shader=toy_shader
 	mat.set_shader_parameter("base",color)
+	mat.set_shader_parameter("cabinet_panel",panel)
 	if outline>0:
 		var line:=ShaderMaterial.new()
 		line.shader=ink_shader
@@ -103,17 +114,17 @@ func _group(parent:Node3D,title:String,at:=Vector3.ZERO) -> Node3D:
 	node.position=at
 	return node
 
-func _part(parent:Node3D,mesh:Mesh,offset:Vector3,color:Color,outline:=0.0) -> MeshInstance3D:
+func _part(parent:Node3D,mesh:Mesh,offset:Vector3,color:Color,outline:=0.0,panel:=false) -> MeshInstance3D:
 	var piece:=MeshInstance3D.new()
 	piece.mesh=mesh
 	piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	piece.material_override=_paint(color,outline)
+	piece.material_override=_paint(color,outline,panel)
 	parent.add_child(piece)
 	piece.position=offset
 	return piece
 
 func _plate(dim:Vector3,r:float,b:float,at:Vector3,col:Color,ink:float) -> MeshInstance3D:
-	return _part(rig,Shapes.new().block(dim,r,b),at,col,ink)
+	return _part(rig,Shapes.new().block(dim,r,b),at,col,ink,true)
 
 func _rim(bottom:float,top:float,h:float,b:float,y:float,col:Color,ink:float) -> MeshInstance3D:
 	return _part(rig,Shapes.new().drum(bottom,top,h,b),Vector3.UP*y,col,ink)
@@ -265,7 +276,7 @@ func _step(t:float,charge:bool):
 func update_show(clock:float,charge:bool,age:float,skin:int,still:bool):
 	if last_skin!=skin:
 		for i in skins.size():
-			skins[i].material_override=_paint(BODIES[skin],[0.04,0.019,0.035][i])
+			skins[i].material_override=_paint(BODIES[skin],[0.04,0.019,0.035][i],i<2)
 		last_skin=skin
 	var t:=0.0 if still else clock
 	var stir:=not still and (charge or (age>=0 and age<0.4))
