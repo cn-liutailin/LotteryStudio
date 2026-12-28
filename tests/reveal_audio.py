@@ -1,9 +1,17 @@
-"""Render the original capsule sound bank. Python 3 + NumPy, no downloaded samples."""
+"""Render the original capsule sound bank. Python 3 + NumPy + Pedalboard, no downloaded samples."""
 from pathlib import Path
+import argparse
+from capsule_mix import stereo_mix
+parser=argparse.ArgumentParser()
+parser.add_argument("--engine",choices=["pedalboard","numpy"],default="pedalboard")
+parser.add_argument("--preview",action="store_true")
+parser.add_argument("--output",type=Path,default=Path(__file__).resolve().parents[1]/"godot"/"ui")
+args=parser.parse_args()
 import wave
 import numpy as np
 
-ui = Path(__file__).resolve().parents[1]/"godot"/"ui"
+ui=args.output
+ui.mkdir(parents=True,exist_ok=True)
 rate = 44100
 rng = np.random.default_rng(314159)
 tau = 2*np.pi
@@ -110,6 +118,7 @@ def render(name,drive,fade):
         # Pull the room down with the near-silence before the release.
         time=clock(len(mix)/rate)
         x*=np.interp(time,[impact-.06,impact+.045,pop-.026,pop],[1,.32,.32,1])[:,None]
+    x=stereo_mix(name,x,args.engine)
     # Keep impact transients, only round the loudest peaks.
     x=.93*np.tanh(x*drive)
     x[-round(rate*fade):]*=np.cos(np.linspace(0,np.pi/2,round(rate*fade)))[:,None]**2
@@ -131,18 +140,18 @@ def prize(at):
     glitter(at+.46,.77,.054,14)
 
 # Confirmation and reduced-motion reveal use the same room and instrument.
-mix=np.zeros((round(1.84*rate),2))
+mix=np.zeros((round(2.24*rate),2))
 tap(0,438,.135)
 bloom(.012,root/2,.18,.1)
 for i,f in enumerate([1,1.5,2]):
     mallet(.018+i*.131,root*f,.245,.14*(i-1),.23)
 halo(.05,1.23,[root,root*1.5,root*2],.032,.27)
 pickup=render("draw_start",1.31,.38)
-mix=np.zeros((round(2.32*rate),2))
+mix=np.zeros((round(3.18*rate),2))
 prize(.015)
 render("draw_win",1.02,.45)
 
-mix=np.zeros((round(6.4*rate),2))
+mix=np.zeros((round(7.40*rate),2))
 # A soft pickup instead of an abrupt ratchet. The latch clicks into the tray.
 halo(0,1.58,[root,root*1.5,root*2],.043,.46)
 whoosh(0,.48,.033,.51,1.1)
@@ -195,15 +204,14 @@ for i,f in enumerate([1,1.5,2,2.5]):
 halo(pop,.97,[root,root*1.5,root*2,root*3],.057,.33)
 glitter(pop+.071,.57,.092,17)
 prize(reward)
-out=render("reveal",1.09,.43)
-for a,b in [(0,launch),(launch,charge),(charge,crack),(crack,impact),(impact,pop),(pop,reward),(reward,6.4)]:
+out=render("reveal",1.20,.84)
+for a,b in [(0,launch),(launch,charge),(charge,crack),(crack,impact),(impact,pop),(pop,reward),(reward,7.40)]:
     x=out[round(a*rate):round(b*rate)]
     print(a,"stereo / mono RMS dB",np.round(20*np.log10([np.mean(x*x)**.5,np.mean(x.mean(axis=1)**2)**.5]),1))
 
 # Optional operator preview: model a reveal pressed 650 ms after confirmation.
 if __name__=="__main__":
-    import sys
-    if "--preview" in sys.argv:
+    if args.preview:
         wait=.65
         t=clock(len(pickup)/rate)
         fade=np.clip((t-wait)/.44,0,1)
@@ -211,6 +219,6 @@ if __name__=="__main__":
         demo=np.pad(out*10**(-6/20),((round(wait*rate),0),(0,0)))
         demo[:len(t)]+=pickup*gain[:,None]
         assert np.max(np.abs(demo))<1
-        with wave.open(str(ui.parents[1]/"docs"/"Capsule-Reveal-0.5.10.wav"),"wb") as dest:
+        with wave.open(str(Path(__file__).resolve().parents[1]/"docs"/"Capsule-Reveal-0.5.13.wav"),"wb") as dest:
             dest.setparams((2,2,rate,0,"NONE","not compressed"))
             dest.writeframes(np.rint(demo*32767).astype("<i2").tobytes())

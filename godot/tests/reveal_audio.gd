@@ -25,7 +25,7 @@ func run():
 	main.view.mode="result"
 	main.play("reveal")
 	check(player.pickup.playing,"no hard cut")
-	check(player.playing and player.stream.stereo and is_equal_approx(player.stream.get_length(),6.4),"stereo playback")
+	check(player.playing and player.stream.stereo and is_equal_approx(player.stream.get_length(),7.4),"stereo playback")
 	main._process(0.)
 	check(player.playing,"continue")
 	await create_timer(.12).timeout

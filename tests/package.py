@@ -59,7 +59,7 @@ if not {"camera/LotteryCamera.exe","camera/zxing.dll"}.issubset(common):
 package("Windows-x64",common|{name:opt.export/name for name in ["LotteryStudio.exe","LotteryStudio.pck"]})
 package("Web",{k[4:]:v for k,v in web.items()},"")
 package("Source",common|files("godot/core/*","godot/ui/*","godot/tests/*","godot/project.godot",
-        "godot/export_presets.cfg","tests/*.cjs","tests/*.py","tests/vectors.json","camera/*.cs",
+        "godot/export_presets.cfg","tests/*.cjs","tests/*.py","tests/CapsuleChamber.sf2","tests/vectors.json","camera/*.cs",
         "camera/*.ps1",".github/workflows/*.yml",".gitattributes",".gitignore"))
 
 
