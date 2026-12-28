@@ -1,14 +1,21 @@
 extends AudioStreamPlayer
 # One contiguous track keeps the reveal synchronized even during a frame hitch.
 const REVEAL = preload("res://ui/reveal.wav")
-const REVEAL_DB := -5.0
+const START = preload("res://ui/draw_start.wav")
+const WIN = preload("res://ui/draw_win.wav")
+const REVEAL_DB := -6.0
+const START_DB := -4.5
 const UI_DB := -10.0
 var cues := {}
+var pickup:=AudioStreamPlayer.new()
+var release:Tween
+
 func _ready():
 	volume_db = UI_DB
 	cues.reveal = REVEAL
-	cues.start = chord([220,330,440],0.16)
-	cues.win = chord([523.25,659.25,784,1046.5,1318.51],0.19)
+	add_child(pickup)
+	pickup.stream=START
+	cues.win = WIN
 	cues.ok = chord([784,1046.5],0.10)
 
 func chord(notes: Array, gap: float) -> AudioStreamWAV:
@@ -29,8 +36,24 @@ func chord(notes: Array, gap: float) -> AudioStreamWAV:
 	sound.data = bytes
 	return sound
 
-func cue(id: String):
+func stop_all():
+	if release: release.kill()
+	pickup.stop()
 	stop()
-	volume_db = REVEAL_DB if id=="reveal" else UI_DB
+
+func cue(id: String):
+	if id=="start":
+		stop_all()
+		pickup.volume_db=START_DB
+		pickup.play()
+		return
+	# The operator decides when to reveal. Let a short wait overlap naturally.
+	if pickup.playing:
+		if release: release.kill()
+		release=create_tween()
+		release.tween_property(pickup,"volume_db",-55.,.44).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		release.tween_callback(pickup.stop)
+	stop()
+	volume_db = REVEAL_DB if id in ["reveal","win"] else UI_DB
 	stream = cues[id]
 	play()

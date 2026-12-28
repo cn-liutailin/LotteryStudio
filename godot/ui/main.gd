@@ -21,7 +21,7 @@ var scroll:ScrollContainer
 var content:VBoxContainer
 var screen:Window
 var stage:Control
-var sound:AudioStreamPlayer
+var sound:Chimes
 var muted := false
 var palette := 0
 var view := {"black":false}
@@ -222,9 +222,12 @@ func present():
 	notify("已打开演出窗口，单屏预览按 Esc 关闭")
 
 func _process(delta):
-	if sound and sound.playing and sound.stream==Chimes.REVEAL:
-		if muted or view.get("black",false) or view.get("mode")!="result" or view.get("skip",false):
-			sound.stop()
+	if sound and (sound.playing or sound.pickup.playing):
+		var mode_now:String=view.get("mode","")
+		if muted or view.get("black",false) or (sound.pickup.playing and mode_now not in ["charge","result"]):
+			sound.stop_all()
+		elif sound.stream==Chimes.REVEAL and sound.playing and (mode_now!="result" or view.get("skip",false)):
+			sound.stop_all()
 	if auto_left>0:
 		if has_pending_action or view.black or section!=0 or view.mode!="result" or not single_mode:
 			_pause_auto()
@@ -1696,7 +1699,7 @@ func devices():
 		save_settings())
 	var silence:=check(options," 关闭音效")
 	silence.button_pressed=muted
-	silence.toggled.connect(func(on):muted=on;sound.stop();save_settings())
+	silence.toggled.connect(func(on):muted=on;sound.stop_all();save_settings())
 	var files:=card(body)
 	label(files,"本机数据与校验",21)
 	var location:=wrap_label(files,"数据目录    "+("程序目录 / data" if OS.has_feature("template") else data_root),14,MUTED)

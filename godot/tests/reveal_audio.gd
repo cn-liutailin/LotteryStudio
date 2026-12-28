@@ -18,11 +18,20 @@ func run():
 	var main=preload("res://ui/main.gd").new()
 	main.sound=player
 	main.view={"mode":"result","black":false,"skip":false}
+	main.view.mode="charge"
+	main.play("start")
+	check(player.pickup.playing and player.pickup.stream==Chimes.START,"pickup")
+	await create_timer(.10).timeout
+	main.view.mode="result"
 	main.play("reveal")
+	check(player.pickup.playing,"no hard cut")
 	check(player.playing and player.stream.stereo and is_equal_approx(player.stream.get_length(),6.4),"stereo playback")
 	main._process(0.)
 	check(player.playing,"continue")
 	await create_timer(.12).timeout
+	check(player.pickup.playing and player.pickup.volume_db<Chimes.START_DB,"overlap fades")
+	await create_timer(.42).timeout
+	check(not player.pickup.playing and player.playing,"clean handoff")
 	main.play("reveal")
 	check(player.get_playback_position()<.08,"restart")
 	for key in ["skip","black","mode"]:
@@ -36,8 +45,14 @@ func run():
 	check(not player.playing,"muted")
 	main.muted=false
 	main.play("win")
-	check(player.playing and player.volume_db==Chimes.UI_DB and player.stream!=Chimes.REVEAL,"short cue")
-	player.stop()
+	check(player.playing and player.volume_db==Chimes.REVEAL_DB and player.stream==Chimes.WIN,"short cue")
+	main.play("ok")
+	check(player.volume_db==Chimes.UI_DB,"UI gain reset")
+	main.play("start")
+	main.muted=true
+	main._process(0.)
+	check(not player.pickup.playing,"mute both voices")
+	player.stop_all()
 	main.free()
 	player.queue_free()
 	await create_timer(.4).timeout
