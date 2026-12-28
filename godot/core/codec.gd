@@ -15,6 +15,8 @@ static func valid_event(id) -> bool:
 static func date_valid(value: String) -> bool:
 	if not matches(value, "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\\z"):
 		return false
+	if int(value.substr(5,2)) not in range(1,13) or int(value.substr(8,2)) not in range(1,32):
+		return false
 	var unix := Time.get_unix_time_from_datetime_string(value.replace(" ", "T"))
 	return Time.get_datetime_string_from_unix_time(unix, true) == value
 

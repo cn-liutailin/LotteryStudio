@@ -65,8 +65,8 @@ func load_file(path: String, sheet:=0) -> String:
 	source_hash = FileAccess.get_sha256(path)
 	return "没有答卷" if rows.is_empty() else ""
 
-func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
-	var result := {"total":rows.size(),"people":[],"rejected":[],"duplicates":0,"conflicts":0,"collisions":0,"fatal":"","source":source_hash}
+func process(cfg: Dictionary, credential_col: int, time_col: int, allow_partial_day:=false) -> Dictionary:
+	var result := {"partial_days":0,"total":rows.size(),"people":[],"rejected":[],"duplicates":0,"conflicts":0,"collisions":0,"fatal":"","source":source_hash}
 	if credential_col == time_col or mini(credential_col,time_col) < 0 or maxi(credential_col,time_col) >= headers.size():
 		result.fatal = "请分别指定凭证和平台提交时间列"
 		return result
@@ -90,11 +90,25 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 				if days>=0 and days<2958466:
 					raw=Time.get_datetime_string_from_unix_time(roundi((days-excel.epoch)*86400),true)
 			var submitted := Codec.time_text(raw)
-			if submitted.is_empty():
+			if submitted.is_empty() and Codec.matches(raw.strip_edges(),"^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}$"):
+				var first:=Codec.time_text(raw.strip_edges()+" 00:00:00")
+				var last:=first.left(10)+" 23:59:59"
+				if first.is_empty():
+					reason="平台日期无效"
+				elif last<cfg.start or first>cfg.end:
+					reason="不在报名时间内"
+				elif first<cfg.start or last>cfg.end:
+					result.partial_days+=1
+					if not allow_partial_day:
+						reason="仅有日期，无法确认是否在报名时段内"
+			elif submitted.is_empty():
 				reason = "平台时间无法解析"
 			elif submitted < cfg.start or submitted > cfg.end:
 				reason = "不在报名时间内"
-			elif s.to_utf8_buffer().size() > 1024:
+			if not reason.is_empty():
+				result.rejected.append([line_no,reason])
+				continue
+			if s.to_utf8_buffer().size() > 1024:
 				reason = "凭证超过 1024 字节"
 			else:
 				var json := JSON.new()

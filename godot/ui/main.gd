@@ -1261,7 +1261,7 @@ func inspect_file(path:String,sheet:=0):
 	for col in data.headers:
 		if col.contains("凭证") or col.to_lower()=="credential":
 			cred=names.size()
-		if col.contains("提交") or col.to_lower()=="submitted_at":
+		if col.strip_edges() in ["提交时间","提交答卷时间","提交日期"] or col.to_lower()=="submitted_at" or (when<0 and (col.strip_edges() in ["创建时间","创建日期","答题结束时间"] or (col.contains("提交") and col.contains("时间")))):
 			when=names.size()
 		names.append(col)
 	var h:=adaptive(box,720)
@@ -1273,10 +1273,16 @@ func inspect_file(path:String,sheet:=0):
 	label(second,"提交时间列").custom_minimum_size.x=86
 	var b:=picker(second,names,when)
 	b.accessibility_name="提交时间列"
+	var day_box:=card(body)
+	var day_note:=label(day_box,"",14,MUTED)
+	day_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var day_check:=check(day_box,"已核实，允许仅按日期校验这些记录")
 	var preview:=stack(body)
 	var report:=func():
 		clear(preview)
-		var r:Dictionary=data.process(active.config,a.selected,b.selected)
+		var r:Dictionary=data.process(active.config,a.selected,b.selected,day_check.button_pressed)
+		day_box.visible=r.partial_days>0
+		day_note.text="%d 条只有日期，无法核实具体报名时段。默认排除，建议导出含时分秒的文件。"%r.partial_days
 		var panel:=card(preview)
 		if r.fatal:
 			hint(panel,r.fatal,DANGER)
@@ -1312,8 +1318,11 @@ func inspect_file(path:String,sheet:=0):
 					show_section(0)
 				else:
 					notify(active.error,true)),true).disabled=r.people.is_empty()
-	a.item_selected.connect(func(_i):report.call())
-	b.item_selected.connect(func(_i):report.call())
+	day_check.toggled.connect(func(_on):report.call())
+	for selector in [a,b]:
+		selector.item_selected.connect(func(_i):
+			day_check.set_pressed_no_signal(false)
+			report.call())
 	button(h,"重新选文件",show_section.bind(2))
 	report.call()
 

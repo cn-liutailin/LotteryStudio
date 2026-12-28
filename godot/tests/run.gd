@@ -60,6 +60,19 @@ func _init():
 
 	var data=Importer.new()
 	expect(data.load_file(fixture+"rehearsal.csv")=="","CSV read")
+	var days=Importer.new()
+	days.headers=["提交时间","凭证"]
+	days.rows=[["2026/12/27",data.rows[0][2]]]
+	var period=s.config.duplicate(true)
+	expect(days.process(period,1,0).people.size()==1,"whole date")
+	period.start="2026-12-27 09:00:00"
+	period.end="2026-12-27 12:00:00"
+	var partial=days.process(period,1,0)
+	expect(partial.partial_days==1 and partial.people.is_empty(),"partial date blocked")
+	expect(days.process(period,1,0,true).people.size()==1,"confirmed date")
+	for stamp in ["2026/12/26","2026/12/27 12:00:01","2026/13/27"]:
+		days.rows[0][0]=stamp
+		expect(days.process(period,1,0,true).people.is_empty(),"reject "+stamp)
 	var result=data.process(s.config,2,1)
 	print("CSV: ",result.total," records / ",result.people.size()," accepted / ",result.rejected.size()," excluded")
 	expect(result.total==109 and result.people.size()==100 and result.rejected.size()==9 and result.conflicts==1 and result.duplicates==1,"CSV import")
