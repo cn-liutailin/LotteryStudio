@@ -6,14 +6,14 @@
 <meta name="theme-color" content="#090e19">
 <meta name="referrer" content="no-referrer">
 <title>TICKET PRINTER · 抽取幸运号码</title>
-<link rel="stylesheet" href="press.css?v=0.5.10">
+<link rel="stylesheet" href="press.css?v=0.5.11">
 <script defer src="vendor/qrcode.js"></script>
-<script defer src="credential.js?v=0.5.10"></script>
-<script defer src="ticket.js?v=0.5.10"></script>
-<script defer src="sky.js?v=0.5.10"></script>
-<script defer src="registration.js?v=0.5.10"></script>
-<script defer src="app.js?v=0.5.10"></script>
-<script defer src="pass.js?v=0.5.10"></script>
+<script defer src="credential.js?v=0.5.11"></script>
+<script defer src="ticket.js?v=0.5.11"></script>
+<script defer src="sky.js?v=0.5.11"></script>
+<script defer src="registration.js?v=0.5.11"></script>
+<script defer src="app.js?v=0.5.11"></script>
+<script defer src="pass.js?v=0.5.11"></script>
 </head>
 <body data-phase="form">
 <canvas id="rays" aria-hidden="true"></canvas>
@@ -22,7 +22,9 @@
     <div class="face">
       <div class="brand">
         <svg viewBox="0 0 42 42" aria-hidden="true"><rect x="1" y="1" width="40" height="40" rx="11" fill="#203456"/><path fill="#ffb65c" d="M21 5Q23 19 37 21Q23 23 21 37Q19 23 5 21Q19 19 21 5"/><circle cx="31" cy="11" r="2.5" fill="#fff6dd"/></svg>
-        <div>TICKET PRINTER<small id="year"></small></div>
+        <div class="wordmark">TICKET PRINTER
+          <div class="year-mark"><i aria-hidden="true"></i><small id="year"></small><i aria-hidden="true"></i></div>
+        </div>
       </div>
       <div class="panel"><span id="lamp"></span><span id="display">READY</span></div>
       <button id="sound" type="button" aria-label="打印和撕票音效" aria-pressed="true" title="打印和撕票音效">

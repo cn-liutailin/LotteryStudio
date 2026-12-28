@@ -116,6 +116,11 @@ const config=(...events)=>({v:1,events});
   };
   assert.equal(await page.getAttribute('#sound','aria-pressed'),'true');
   assert.equal(await page.textContent('#year'),event.event_date.slice(0,4));
+  assert.equal(await page.locator('.wordmark').evaluate(e=>getComputedStyle(e).fontStyle),'normal');
+  assert(await page.locator('#year').evaluate(e=>{
+    const rect=e.getBoundingClientRect(),brand=e.closest('.wordmark').getBoundingClientRect();
+    return Math.abs(rect.x+rect.width/2-brand.x-brand.width/2)<1;
+  }));
   assert.equal(await page.textContent('#issueLabel'),'抽取幸运号码');
   await print();await shot('printing');await tear();await shot('free');
   const labels=await page.evaluate(()=>window.labels);
