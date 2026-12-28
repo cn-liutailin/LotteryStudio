@@ -1138,8 +1138,8 @@ func event_form(fresh:bool,panel=null):
 	var claim:=_claim_field(panel,cfg)
 	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…  提交抽奖凭证的问卷地址")
 	url.name="FormUrl"
-	var embed:=form_row(panel,"问卷星嵌入",cfg.get("wjx_activity",""),"选填 · 粘贴问卷星嵌入代码或活动码")
-	hint(panel,"嵌入后可在票根页填写，问卷链接用于备用。嵌入留空则直接跳转。")
+	var field:=form_row(panel,"飞书题名",cfg.get("feishu_field","抽奖凭证"),"填写飞书表单中的问题名称")
+	hint(panel,"飞书多维表格分享链接会自动预填凭证，题名需完全一致。其他问卷使用手动复制。")
 	var banner:=form_row(panel,"票根横幅",cfg.get("banner_url",""),"选填  https://…  图片直链")
 	hint(panel,"横幅建议 1600 × 900，图床需允许跨域读取。留空使用默认插画。")
 	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则右下角印领票日期")
@@ -1171,10 +1171,8 @@ func event_form(fresh:bool,panel=null):
 			cfg.ticket_title="\n".join(lines)
 		cfg.claim_url=claim.text.strip_edges()
 		cfg.form_url=url.text.strip_edges()
-		cfg.wjx_activity=PublicConfig.activity(embed.text)
-		if embed.text.strip_edges()!="" and cfg.wjx_activity=="":
-			notify("无法识别问卷星嵌入代码，请粘贴 activity 参数值",true)
-			return
+		cfg.erase("wjx_activity")
+		cfg.feishu_field=field.text.strip_edges()
 		cfg.banner_url=banner.text.strip_edges()
 		cfg.event_date=datebox.text.strip_edges()
 		cfg.start=Codec.time_text(start.text)

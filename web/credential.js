@@ -44,12 +44,8 @@ const Lottery = (() => {
          !e.name.trim() ||
          !(period(e.start)<period(e.end)) || new URL(e.form_url).protocol!=="https:")
         throw Error("活动配置不完整，请联系工作人员。");
-      if(e.wjx_activity){
-        const u=new URL(e.form_url), match=u.pathname.match(/^\/(?:vm|vj)\/([\w-]+)\.aspx$/i);
-        if(typeof e.wjx_activity!=="string"||! /^[\w-]{1,64}$/.test(e.wjx_activity)||
-           !/^(?:[\w-]+\.)*wjx\.(cn|com)$/.test(u.hostname)||u.username||u.password||
-           (match&&match[1]!==e.wjx_activity))throw Error("问卷星活动码与链接不匹配。");
-      }
+      if(e.feishu_field!=null && (typeof e.feishu_field!=="string"||[...e.feishu_field].length>100))
+        throw Error("飞书问题名称无效。");
       seen.add(e.id);
     }
     return list.sort((a,b)=>period(b.start)-period(a.start));

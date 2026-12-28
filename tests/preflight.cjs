@@ -12,7 +12,7 @@ for(const page of ["index","entry"]){
  }
 }
 const data=JSON.parse(read(process.env.EVENTS_FILE||"web/config/events.json"));
-const publicKeys=new Set(["id","name","ticket_title","start","end","event_date","banner_url","form_url","wjx_activity","status"]);
+const publicKeys=new Set(["id","name","ticket_title","start","end","event_date","banner_url","form_url","wjx_activity","feishu_field","status"]);
 assert.deepEqual(Object.keys(data).sort(),["events","v"]);
 const list=require("../web/credential.js").events(data);
 assert.equal(list.length,data.events.length,"不可发布演练或草稿");

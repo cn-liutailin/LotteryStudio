@@ -15,12 +15,12 @@ func _init():
 	var cfg=preload("res://tests/run.gd").event_template()
 	cfg.id="TEST-01"
 	cfg.ticket_title="上行\n下行"
-	cfg.form_url="https://www.wjx.cn/vm/YrZQG9Z.aspx"
-	cfg.wjx_activity=P.activity("<script type='text/javascript' src='https://tp.wjx.com/handler/jqemed.ashx?activity=YrZQG9Z&width=750&source=iframe'></script>")
-	check(cfg.wjx_activity=="YrZQG9Z" and P.activity("<script>alert(1)</script>")=="","snippet")
+	cfg.form_url="https://my.feishu.cn/share/base/form/example"
+	cfg.feishu_field="报名凭证"
 	check(db.setup(cfg),"setup")
-	cfg.wjx_activity="OTHER"
-	check(not db.setup(cfg),"mismatch")
+	check(P.export_event(db.config,false).feishu_field=="报名凭证","question")
+	cfg.feishu_field="a".repeat(101)
+	check(not db.setup(cfg),"invalid field")
 	check(P.export_event(db.config,true).ticket_title==cfg.ticket_title,"title")
 	check(not P.export_event(db.config,true).has("prizes"),"private")
 	var person=C.participant({"event":cfg.id,"name":"模拟","type":"student","id":"0000123456"})

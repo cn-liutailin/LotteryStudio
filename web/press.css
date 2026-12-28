@@ -159,13 +159,3 @@ body[data-phase=free] #paper{touch-action:pan-y pinch-zoom}
 #poster{width:min(65%,240px);margin:18px auto 0;box-shadow:0 8px 24px #02051066;-webkit-touch-callout:default}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 @media(forced-colors:active){#rays,#fibres,#goldLeaf,#prism,#sealLight,.picker:after{display:none}select,input[type=checkbox]{appearance:auto}input[type=checkbox]:checked:after{display:none}button{border:1px solid ButtonText}}
-
-#survey{margin:auto;padding:0;border:0;border-radius:16px;background:#fff9eb;color:#32253d;width:min(750px,96vw);max-width:98vw;height:94vh;height:94dvh;max-height:96dvh}
-#survey[open]{display:flex;flex-direction:column}
-#survey::backdrop{background:#160e24b8}
-.surveyBar{display:flex;align-items:center;justify-content:space-around;padding:6px 0}
-#survey .surveyBar>*{color:inherit;font:bold 14px sans-serif;background:transparent;border:0;box-shadow:none;width:auto;padding:0 4px;min-height:44px;display:flex;align-items:center}
-#surveyNote{margin:0 12px 8px;text-align:center;font:14px/1.5 sans-serif}
-#surveyHost{flex:1;min-height:0;background:white}
-#surveyHost iframe{border:none;width:100%;height:100%}
-#surveyText{width:95%;margin:0 auto 6px}

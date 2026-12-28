@@ -106,7 +106,6 @@ function refresh(){
   if(!e)return;
   el("year").textContent=/^\d{4}-\d\d-\d\d$/.test(e.event_date)?e.event_date.slice(0,4):currentYear;
   const state=Lottery.status(e),soon=state==="尚未开始";
-  if(state!=="开放报名"&&el("survey").open){Registration.reset();el("copyState").textContent=state;}
   el("state").textContent=state+"  ·  "+(soon?e.start:e.end).slice(0,16)+(soon?" 开始":" 截止")+"（北京时间）";
   el("issue").disabled=busy||state!=="开放报名";
 }
@@ -248,9 +247,11 @@ el("form").onsubmit=async ev=>{
     if(img.decode)await img.decode();
     if(Lottery.status(e)!=="开放报名")throw Error("报名已截止，请联系工作人员。");
     el("manual").href=e.form_url;
-    if(e.wjx_activity){
-      el("copyLabel").textContent="复制凭证并填写问卷";
-      el("go").textContent="仅复制凭证";
+    el("next").textContent="请将完整凭证粘贴到问卷并提交。";
+    if(Registration.isFeishu(e)){
+      el("next").textContent="飞书链接将包含姓名和学工号，请勿分享。请核对预填凭证并提交，以飞书提示为准。";
+      el("copyLabel").textContent="前往飞书 · 自动填入凭证";
+      el("go").textContent="手动复制凭证";
     }
     el("saveState").textContent=code?"":"二维码未生成，请保存票根，兑奖时可手动查号。";
     document.activeElement?.blur();
@@ -277,7 +278,6 @@ el("back").onclick=()=>{
   for(const id of ["title","number","suffix","person","saveState"])el(id).textContent="";
   clearTimeout(timer);
   ticket=null;
-  Registration.reset();
   copied=false;
   el("actions").classList.remove("copied");
   el("copyLabel").textContent="复制凭证";
@@ -299,10 +299,7 @@ function openForm(){
   el("copyState").textContent="报名已截止，请联系工作人员。";
   return false;
 }
-function showSurvey(){
-  return Registration.show(current(),el("json").value,openForm);
-}
-el("manual").onclick=()=>openForm()&&!showSurvey();
+el("manual").onclick=openForm;
 async function copy(go){
   const issued=ticket;
   if(!issued||phase!=="free"||(go&&!openForm()))return;
@@ -316,11 +313,7 @@ async function copy(go){
     el("copyLabel").textContent="再次复制凭证";
     el("copyState").textContent="已复制完整凭证，请在问卷中粘贴并提交。";
     el("go").textContent="前往问卷登记 →";
-    if(current().wjx_activity){
-      el("copyLabel").textContent="复制凭证并填写问卷";
-      el("go").textContent="仅复制凭证";
-    }
-    if(go&&openForm()&&!showSurvey())location.assign(current().form_url);
+    if(go&&openForm())location.assign(current().form_url);
   }catch{
     if(ticket!==issued)return;
     copied=false;
@@ -338,11 +331,24 @@ function download(url,name) {
   document.body.append(a);a.click();a.remove();
 }
 el("go").onclick=()=>{
-  if(current().wjx_activity)return copy(false);
+  if(Registration.isFeishu(current())){
+    el("fallback").hidden=false;
+    el("json").focus();el("json").select();
+    el("copyState").textContent="请复制完整凭证，再打开原问卷粘贴并提交。";
+    return;
+  }
   if(!copied)return copy(true);
   if(openForm())el("manual").click();
 };
-el("copy").onclick=()=>copy(!!current().wjx_activity);
+el("copy").onclick=()=>{
+  if(!Registration.isFeishu(current()))return copy(false);
+  if(!ticket||phase!=="free"||!openForm())return;
+  const link=document.createElement("a");
+  link.target="_blank";link.rel="noopener noreferrer";
+  link.href=Registration.link(current(),el("json").value);
+  link.click();
+  el("copyState").textContent="若未打开或未预填，请选择手动复制凭证。";
+};
 el("save").onclick=()=>{
   if(phase!=="free"||!ticket)return;
   const poster=el("poster");
