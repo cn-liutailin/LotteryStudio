@@ -222,6 +222,9 @@ func present():
 	notify("已打开演出窗口，单屏预览按 Esc 关闭")
 
 func _process(delta):
+	if sound and sound.playing and sound.stream==Chimes.REVEAL:
+		if muted or view.get("black",false) or view.get("mode")!="result" or view.get("skip",false):
+			sound.stop()
 	if auto_left>0:
 		if has_pending_action or view.black or section!=0 or view.mode!="result" or not single_mode:
 			_pause_auto()
@@ -877,11 +880,7 @@ func display_round(index:int,at:int,skip:=false):
 		if low_motion:
 			play("win")
 		else:
-			var start_time:float=view.t
-			play("turn")
-			get_tree().create_timer(Stage.POP).timeout.connect(func():
-				if view.mode=="result" and view.t==start_time and not view.skip:
-					play("win"))
+			play("reveal")
 	show_section(0)
 
 func _claim_qr(url:String) -> Texture2D:

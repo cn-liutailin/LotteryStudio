@@ -1,9 +1,12 @@
 extends AudioStreamPlayer
-# Short original cues, synthesized once on startup.
+# One contiguous track keeps the reveal synchronized even during a frame hitch.
+const REVEAL = preload("res://ui/reveal.wav")
+const REVEAL_DB := -5.0
+const UI_DB := -10.0
 var cues := {}
 func _ready():
-	volume_db = -10
-	cues.turn = chord([262,392,523,659,784],0.115)
+	volume_db = UI_DB
+	cues.reveal = REVEAL
 	cues.start = chord([220,330,440],0.16)
 	cues.win = chord([523.25,659.25,784,1046.5,1318.51],0.19)
 	cues.ok = chord([784,1046.5],0.10)
@@ -27,5 +30,7 @@ func chord(notes: Array, gap: float) -> AudioStreamWAV:
 	return sound
 
 func cue(id: String):
+	stop()
+	volume_db = REVEAL_DB if id=="reveal" else UI_DB
 	stream = cues[id]
 	play()
