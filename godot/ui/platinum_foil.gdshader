@@ -20,8 +20,10 @@ vec3 spectrum(float film) {
 }
 
 float shine(float distance_to_band, float width){
-	float x = distance_to_band / width;
-	return exp(-x*x);
+	float pixel = fwidth(distance_to_band);
+	float filtered = sqrt(width*width+.24*pixel*pixel);
+	float x = distance_to_band / filtered;
+	return exp(-x*x)*width/filtered;
 }
 
 float glitter(vec2 surface){
@@ -30,7 +32,9 @@ float glitter(vec2 surface){
 	vec2 p = abs(fract(surface)-.5);
 	float a = pow(max(0.,cos(key*TAU+seconds*(3.+4.*key))),10.);
 	float tip = max(p.x,p.y) + min(p.x,p.y)*4.8;
-	return a*(1.-smoothstep(.02,.45,tip))*smoothstep(.35,.8,key);
+	float footprint = length(fwidth(surface));
+	float aa = min(.32,footprint*1.6);
+	return a*(1.-smoothstep(.02-aa,.45+aa,tip))*smoothstep(.35,.8,key)*(1.-smoothstep(.14,.61,footprint));
 }
 
 void fragment(){

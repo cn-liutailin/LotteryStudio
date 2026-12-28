@@ -322,7 +322,7 @@ func _open_capsule(age:float):
 	var beat:=Cue.beat(age)
 	var pulse:=0.
 	if beat>=0:
-		pulse=sin(PI*Cue.phase(age,Cue.CHARGE+Cue.BEATS[beat],Cue.BEAT_TIME))
+		pulse=Cue.impulse(age,beat)
 	var pressure:=Cue.phase(age,Cue.CRACK,.4)
 	var seam:=pulse*pulse*maxf(beat-1.,0.)*.42
 	for mat in foils:
@@ -339,27 +339,28 @@ func _open_capsule(age:float):
 	var flight:=Cue.phase(age,Cue.LAUNCH,Cue.FLY)
 	var k:=Cue.ease(flight)
 	var size_factor:=(.42+.58*fall)*(1.+4.36*(1.+2.2*pow(flight-1.,3.)+1.2*pow(flight-1.,2.)))
-	var wind:=sin(PI*Cue.phase(age,.805,.125))
+	var wind:=Cue.swell(age,.79,.884,Cue.LAUNCH)
 	size_factor*=1.-.058*wind+.026*smoothstep(Cue.CHARGE,Cue.CRACK,age)
 	var roll:=(.48*(1.-bounce)) if age<Cue.LAUNCH else TAU*(1.-k)
 	var yaw:=k*TAU
 	var z:=lerpf(start.z,3.5,k)+1.2*sin(PI*flight)
-	var y:=lerpf(start.y,.356,k)+.69*sin(PI*flight)+Cue.lift(age)*6.28/(659.*.84)
+	var arc:=Cue.swell(flight,.0,.48,.87)-.21*Cue.swell(flight,.70,.865,1.)
+	var y:=lerpf(start.y,.356,k)+.66*arc-.064*wind+Cue.lift(age)*6.28/(659.*.84)
 	var shake:=0.
 	var slip_x:=0.
 	if beat>=0:
 		var f:=Cue.phase(age,Cue.CHARGE+Cue.BEATS[beat],Cue.BEAT_TIME)
-		roll=sin(f*TAU*(1.+beat*.5))*(.23+.045*beat)*pulse
+		roll=sin(f*TAU)*(.24+.056*beat)*pulse*(-1. if beat%2 else 1.)
 		shake=(.009+.013*beat)*pulse
 		slip_x=.022*pulse if beat==1 else 0.
-		y+=pulse*(.035+.048*beat)
+		size_factor*=1.-.036*Cue.swell(f,.65,.84,1.)
 		size_factor*=1.+pulse*(.035+beat*.035)
 	var compression:=Cue.ease(pressure)
 	if age>=Cue.CRACK:
-		roll=.16*sin(pressure*8.*TAU)
-		shake=.062*compression*(1.-smoothstep(Cue.IMPACT,Cue.FREEZE,age))
+		roll=.12*sin(pressure*3.*TAU)*sin(pressure*PI)
+		shake=.043*compression*(1.-smoothstep(Cue.IMPACT,Cue.FREEZE,age))
 		size_factor*=1.-.16*compression
-	prize.position=Vector3(shake*sin(age*96.),y+shake*cos(age*61.),z)
+	prize.position=Vector3(shake*sin(age*55.),y+shake*cos(age*39.),z)
 	prize.rotation=Vector3(-.1015,yaw,roll)
 	var squash:=.085*sin(PI*Cue.phase(age,.49,.083))+.056*wind
 	prize.scale=Vector3(1.+squash*.5,1.-squash,1.)*size_factor
@@ -378,13 +379,16 @@ func _open_capsule(age:float):
 
 func _present(elapsed:float):
 	var f:=clampf(elapsed/Cue.SPIN,0.,1.)
-	var rise:=Cue.phase(elapsed,0.,.42)
-	var spring:=1.-pow(2.,-7.*rise)*cos(rise*TAU*1.21)
+	var rise:=Cue.phase(elapsed,0.,.286)
+	var spring:=smoothstep(0.,.17,elapsed)+.135*Cue.swell(elapsed,.08,.192,.316)-.045*Cue.swell(elapsed,.254,.326,.445)
+	var accent:=Cue.swell(elapsed,.72,.84,1.08)
 	var blink:=sin(PI*Cue.phase(elapsed,.88,.115))
 	for eye in eyes:
 		eye.scale.y=.12+.88*smoothstep(.26,.39,elapsed)*(1.-blink)
-	var tilt:=sin(PI*Cue.phase(elapsed,.73,.46))
+	var tilt:=Cue.swell(elapsed,.73,.95,1.19)
 	var exit:=smoothstep(Cue.SPIN-.03,Cue.SPIN+.25,elapsed)
-	stamp.position=Vector3(0,.24+.94*(Cue.ease(rise)-1.)+.1*sin(f*PI)+.09*tilt,3.5)
-	stamp.rotation=Vector3(-.1015,TAU*(1.-Cue.ease(rise))-.10,-.12*sin(2.*PI*f)+.13*tilt)
-	stamp.scale=Vector3.ONE*maxf(.001,2.68*spring*(1.-exit))
+	var bob:=.26*Cue.swell(elapsed,.03,.19,.37)-.114*Cue.swell(elapsed,.28,.394,.566)
+	bob+=.133*accent-.067*Cue.swell(elapsed,.94,1.107,1.26)
+	stamp.position=Vector3(0,.24+.94*(Cue.ease(rise)-1.)+.08*sin(f*PI)+bob+.23*exit,3.5)
+	stamp.rotation=Vector3(-.1015,TAU*(1.-Cue.ease(Cue.phase(elapsed,0.,.235)))-.10,-.12*sin(2.*PI*f)+.13*tilt)
+	stamp.scale=Vector3.ONE*maxf(.001,2.68*(spring+.047*accent)*(1.-exit))

@@ -51,7 +51,10 @@ void fragment(){
 	float open=max(0.,after);
 	float nova=step(0.,after)*exp(-4.7*open);
 	float shafts=.14*convergence*(1.-impact)+.79*step(0.,after);
-	shafts*=1.-.36*smoothstep(.96,1.66,after);
+	// Let the first flash recede, lift at reward and settle behind the names.
+	float crown=smoothstep(.56,.81,open)*(1.-smoothstep(.87,1.22,open));
+	float salute=smoothstep(1.33,1.46,open)*(1.-smoothstep(1.46,1.78,open));
+	shafts*=1.-.48*smoothstep(.12,.56,open)+.24*crown+.13*salute-.32*smoothstep(1.49,2.02,open);
 	float motion=.15*convergence*(1.-impact)+.85*step(0.,after)-.82*smoothstep(.48,1.46,after);
 	float safe=smoothstep(145.,254.,UV.y*900.)*(1.-smoothstep(670.,790.,UV.y*900.));
 	float haze=exp(-dot(q/vec2(455.,295.),q/vec2(455.,295.)));
@@ -59,9 +62,11 @@ void fragment(){
 	color+=vec3(.46,.57,.75)*(.14+.16*charge+.15*convergence)*(1.-impact)*exp(-r*r/49000.);
 	// Eighteen moving blades with softened ends; leave the title and footer clear.
 	float lane=angle*18.+clock*.35;
-	float sector=fract(lane);
-	float edge=clamp(fwidth(lane),.002,.18);
-	float band=smoothstep(.5-edge,.5+edge,sector)*(1.-smoothstep(1.-edge,1.,sector));
+	float sector=abs(fract(lane)-.75);
+	// Screen-space angular footprint, continuous across atan's wrap.
+	float pixel_angle=length(fwidth(q))/(TAU*max(r,1.));
+	float edge=clamp(18.*pixel_angle,.002,.18);
+	float band=(1.-smoothstep(.20-edge,.20+edge,sector))*smoothstep(0.,edge,.25-sector);
 	float falloff=exp(-pow(r/548.,2.))*(.24+.76*safe);
 	color=mix(color,pastel(floor(lane)),shafts*band*falloff*.86);
 
@@ -73,10 +78,11 @@ void fragment(){
 	float travel=smoothstep(reach,reach+230.,r);
 	float stroke=abs(fract(stripe)-.5);
 	float weight=(.024+.166*noise1(id*4.))*travel;
-	float aa=clamp(fwidth(stripe),.004,.2);
-	float speed=(1.-smoothstep(weight-aa,weight+aa,stroke))*travel*step(.28,seed);
+	float aa=clamp(143.*pixel_angle,.006,.23);
+	float speed=(1.-smoothstep(weight-aa,weight+aa,stroke))*min(1.,weight/aa)*travel*step(.28,seed);
 	color=mix(color,pastel(floor(seed*31.)),speed*motion*safe);
 	color+=vec3(.47,.68,.95)*nova*exp(-r*r/208000.)*safe;
+	color+=vec3(.22,.15,.06)*haze*(crown+.55*salute);
 	color*=1.-.43*impact*safe;
 	color+=vec3(1.,.76,.28)*exp(-dot(q/vec2(204.,17.),q/vec2(204.,17.)))*impact;
 	float grain=fract(52.982*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))-.5;

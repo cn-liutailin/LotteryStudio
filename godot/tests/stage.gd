@@ -196,6 +196,9 @@ func run():
 	var cue=stage.Timing
 	stage.sync_frame(start+cue.CHARGE)
 	check(stage.effects.visible and rig.lens.cull_mask==rig.HERO and not rig.stamp.visible,"capsule in isolation")
+	for i in 4:
+		var strike:float=cue.CHARGE+cue.BEATS[i]
+		check(cue.lift(strike+.115)>cue.lift(strike+.268)+6.,"charge falls before next beat")
 	var last_size:=5.36
 	for i in 4:
 		stage.sync_frame(start+cue.CHARGE+cue.BEATS[i]+.135)
@@ -211,7 +214,13 @@ func run():
 	check(rig.upper.position.x<0. and is_zero_approx(rig.lower.position.x),"delayed cup")
 	stage.sync_frame(start+stage.POP+.22)
 	check(rig.upper.position.x<0 and rig.lower.position.x>0 and rig.lower.position.y<0 and not rig.stamp.visible,"opposite shell paths")
+	stage.sync_frame(start+cue.REWARD+.19)
+	var crest:float=rig.stamp.position.y
+	check(rig.stamp.basis.z.normalized().z>.95,"hero faces audience at crest")
+	check(stage.effects.particle_view.size.y>stage.size.y and stage.effects.particle_view.size.x<=4096,"particle supersampling")
 	stage.sync_frame(start+cue.REWARD+.4)
+	check(crest>rig.stamp.position.y+.22,"hero settles after the rise")
+	check(is_equal_approx(rig.lens.size,6.28),"restore hero sampling after throw")
 	check(not rig.prize.visible and rig.stamp.visible and rig.stamp.scale.x>2.,"foil star after shells clear")
 	stage.sync_frame(start+cue.REWARD+.94)
 	check(rig.eyes.size()==2 and rig.eyes[0].scale.y<.25,"hero blinks")
@@ -282,6 +291,7 @@ func run():
 	stage.view.skip=false
 	stage.sync_frame(start+stage.SETTLED+.01)
 	check(not stage.toy.visible and not stage.effects.visible and not rig.stamp.visible,"clear frame for names")
+	check(stage.effects.particle_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"stop particle target")
 	check(not rig.prize.visible and not rig.stamp.visible and not rig.spinning,"settled")
 	check(not stage.toy.visible and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"results release the stage")
 	check(stage.view.title==trial.prizes[0].name and main.active.eligible_count()==979,"rehearsal title and pool after 21 winners")

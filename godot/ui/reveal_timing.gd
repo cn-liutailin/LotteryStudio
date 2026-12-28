@@ -49,13 +49,26 @@ static func beat(t:float) -> int:
 static func dim(t:float) -> float:
 	return smoothstep(LAUNCH,LAUNCH+.42,t)*(1.-smoothstep(SHOW_NAMES-.30,SHOW_NAMES,t))
 
+# Smooth at both ends. Each rise resolves below its resting point before the next.
+static func swell(t:float,start:float,crest:float,end:float) -> float:
+	return smoothstep(start,crest,t)*(1.-smoothstep(crest,end,t))
+
+static func impulse(t:float,i:int) -> float:
+	var local:float=t-CHARGE-BEATS[i]
+	return swell(local,0.,.115,BEAT_TIME)
+
 static func lift(t:float) -> float:
-	return 19.*smoothstep(CHARGE,CHARGE+.85,t)
+	var y:=19.*smoothstep(CHARGE,CHARGE+.85,t)
+	for i in BEATS.size():
+		var start:float=CHARGE+BEATS[i]
+		var span:float=BEATS[i+1]-BEATS[i] if i<3 else CRACK-start
+		y+=(9.+4.*i)*impulse(t,i)-(4.+i)*swell(t-start,.214,.268,span)
+	return y-11.*swell(t,CRACK,IMPACT,FREEZE)
 
 # Sample every animated layer at the same held pose, including foil highlights.
 static func pose(t:float) -> float:
 	return FREEZE if t>=FREEZE and t<POP else t
 
 static func recoil(t:float) -> Vector2:
-	var u:=phase(t,POP,.115)
-	return Vector2(sin(TAU*u*2.),sin(TAU*u*1.5))*5.*(1.-u)
+	var u:=phase(t,POP,.17)
+	return Vector2(2.8*sin(TAU*u),-6.*sin(TAU*u*1.5))*(1.-u)*(1.-u)

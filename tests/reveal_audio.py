@@ -121,8 +121,24 @@ def render(name,drive,fade,venue=False):
     x=stereo_mix(name,x,args.engine,venue)
     if name=="reveal":
         # Keep headroom for the latch, pressure release and fifth light.
-        gain_db=np.interp(time,[0,.88,1,1.62,1.71,2.12,2.49,2.74,2.86,3.49,3.67,3.714,3.808,3.823,3.94,4.36,4.48,4.84,5.20,5.24,5.43,5.71],
-                         [0,0,-2,-2,-3,-2.6,-3.9,-3.9,-2,-1,-6,-18,-18,1,1,-2,0,-1,-1,1,0,-2])
+        # Follow the lift and settle of each pose. Smooth slopes keep the hall
+        # audible between hits without bringing the entire tail up with each attack.
+        knots=[(0,0),(.49,.2),(.86,-2.7),(launch,-1.4),(1.27,-1.6),(1.59,-4.6)]
+        for i,offset in enumerate(beats):
+            at=charge+offset
+            high=[-3.1,-2.4,-2.7,-1.3][i]
+            knots.extend([(at,high),(at+.115,high+.25),(at+.269,high-3.5)])
+        knots.extend([(crack,-2.9),(3.5,-.65),(3.67,-6),(3.714,-18),(3.808,-18),
+                      (pop,1),(pop+.11,.85),(pop+.48,-4.5),(reward,-.2),
+                      (reward+.17,0),(reward+.35,-2.5),(reward+.46,-1.5),
+                      (reward+.71,-1.2),(reward+.79,1.2),(reward+.93,-.2),
+                      (5.68,-3.6),(6.14,-1.6),(6.66,-3.1),(8.,-4.)])
+        times,levels=np.array(knots).T
+        assert np.all(np.diff(times)>0)
+        p=np.interp(time,times,np.arange(len(times)))
+        idx=np.minimum(p.astype(int),len(times)-2)
+        u=p-idx
+        gain_db=levels[idx]+(levels[idx+1]-levels[idx])*u*u*(3-2*u)
         x*=10**(gain_db[:,None]/20)
         if venue: name="reveal_pa"
     # Keep impact transients, only round the loudest peaks.
@@ -190,9 +206,9 @@ for i,(offset,pitch) in enumerate(zip(beats,[2,2.25,2.5,3])):
     at=charge+offset
     g=.72+.13*i
     pan=(-1)**i*.23
-    whoosh(at-.155,.335,.038*g,.45,1+i*.1,pan)
-    bloom(at,root*.375,.35*g,.116)
-    mallet(at+.003,pitch*root,.306*g,pan,.246)
+    whoosh(at-.09,.335,.039*g,.59,1+i*.1,pan)
+    bloom(at,root*.375,.35*g,.105)
+    mallet(at+.003,pitch*root,.306*g,pan,.204)
     for j in range(3):
         tap(at+.009+j*.067,365+27*i+rng.uniform(-31,31),.123*g*(.58**j),pan*(-1)**j)
     if i:
@@ -201,7 +217,7 @@ for i,(offset,pitch) in enumerate(zip(beats,[2,2.25,2.5,3])):
         tap(at+.227,470,.22)
     glitter(at+.046,.18,.033*g,3+i)
 # Pull the entire space inward, leave a short breath before the shell parts.
-whoosh(charge+.32,1.59,.055,.924,1.43)
+whoosh(charge+.32,1.59,.047,.924,1.43)
 halo(2.63,.992,[root*3,root*4,root*4.5,root*6],.061,.88)
 for i in range(8):
     x=i/8
@@ -230,6 +246,11 @@ halo(pop,.97,[root,root*1.5,root*2,root*3],.057,.33)
 glitter(pop+.071,.57,.092,17)
 mix=buses["reward"]
 prize(reward)
+fx_state=rng.bit_generator.state
+# Rounded landing under the small lights, with a separate soft release.
+bloom(reward+.38,root*.75,.113,.064)
+whoosh(reward+.685,.34,.021,.45,1.84)
+rng.bit_generator.state=fx_state
 mix=sum(buses[k]*10**(db/20) for k,db in bus_db.items())
 room_state=rng.bit_generator.state
 out=render("reveal",1.20,.84)
@@ -288,6 +309,6 @@ if __name__=="__main__":
         demo=np.pad(out*10**(-6/20),((round(wait*rate),0),(0,0)))
         demo[:len(t)]+=pickup*gain[:,None]
         assert np.max(np.abs(demo))<1
-        with wave.open(str(Path(__file__).resolve().parents[1]/"docs"/"Capsule-Reveal-0.5.14.wav"),"wb") as dest:
+        with wave.open(str(Path(__file__).resolve().parents[1]/"docs"/"Capsule-Reveal-0.5.15.wav"),"wb") as dest:
             dest.setparams((2,2,rate,0,"NONE","not compressed"))
             dest.writeframes(np.rint(demo*32767).astype("<i2").tobytes())

@@ -19,7 +19,7 @@ render_mode unshaded, blend_premul_alpha;
 varying float fade;
 void vertex(){ fade=COLOR.a; }
 void fragment() {
-	vec2 d = fwidth(UV) * 0.36;
+	vec2 d = fwidth(UV) * 0.405;
 	vec4 v = texture(TEXTURE,UV) * 4.0;
 	v += (texture(TEXTURE,UV+vec2(d.x,0.0))+texture(TEXTURE,UV-vec2(d.x,0.0))+
 		  texture(TEXTURE,UV+vec2(0.0,d.y))+texture(TEXTURE,UV-vec2(0.0,d.y))) * 2.0;
@@ -89,7 +89,6 @@ func _ready():
 	lens.transform=machine.lens.transform
 	lens.cull_mask=machine.CABINET
 	cabinet_view.add_child(lens)
-	effects.setup(cabinet_view.get_texture())
 	for plate in [backdrop,effects,toy]:
 		plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		plate.show_behind_parent=true
@@ -104,6 +103,7 @@ func _ready():
 	resolve.shader=Shader.new()
 	resolve.shader.code=RESOLVE
 	toy.material=resolve
+	effects.setup(cabinet_view.get_texture(),resolve)
 	resized.connect(func():previous="")
 
 func _process(_delta):
@@ -114,6 +114,7 @@ func sync_frame(clock:float):
 	if not active:
 		backdrop.hide()
 		effects.hide()
+		effects.particle_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		stars.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		cabinet_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		captured_at=-1.
@@ -156,7 +157,8 @@ func sync_frame(clock:float):
 	var shell_fade:=smoothstep(POP+.60*Timing.THROW,Timing.REWARD,age)
 	toy.modulate.a=1.-shell_fade if age<Timing.REWARD else 1.-smoothstep(SHOW_NAMES-.19,SHOW_NAMES,age)
 	# Grow the render area during the throw so neither shell hits the texture edge.
-	var room:=1.+.85*smoothstep(Timing.CRACK,POP,age)
+	# Once the shells are gone, restore the full sample density for the hero.
+	var room:=1.+.85*smoothstep(Timing.CRACK,POP,age) if age<Timing.REWARD else 1.
 	machine.lens.size=6.28*room
 	toy.size=Vector2.ONE*659.*.84*room*sc
 	toy.size*=1.-.024*sin(PI*Timing.phase(age,POP,.18))

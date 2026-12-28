@@ -111,8 +111,11 @@ static func star_profile(radius:float) -> PackedVector2Array:
 	for i in 10:
 		var a:Vector2=raw[i].lerp(raw[(i+9)%10],0.24)
 		var b:Vector2=raw[i].lerp(raw[(i+1)%10],0.24)
-		for j in 5:
-			var f:=j/4.0
+		# Convex tips turn more sharply than the valleys. Keep the same
+		# quadratic profile and sample it more densely for the projected sticker.
+		var steps:=12 if i%2==0 else 8
+		for j in steps+1:
+			var f:=j/float(steps)
 			rim.append(a.lerp(raw[i],f).lerp(raw[i].lerp(b,f),f))
 	return rim
 

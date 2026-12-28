@@ -40,7 +40,7 @@ func sample_at(age:float,count:int,scale_px:float):
 		render_target_update_mode=SubViewport.UPDATE_DISABLED
 		for star in models: star.visible=false
 		return
-	var pixels:=clampi(ceili(96.*scale_px/8.)*8,72,288)
+	var pixels:=clampi(ceili(142.*scale_px/8.)*8,80,360)
 	if size.y!=pixels: size=Vector2i(TILES,1)*pixels
 	for i in models.size():
 		var star:=models[i]

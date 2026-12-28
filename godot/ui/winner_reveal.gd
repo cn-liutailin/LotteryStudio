@@ -106,12 +106,13 @@ func _light(s,i:int,t:float):
 	var launch:=Cue.takeoff(i,count==1)
 	if t<launch:
 		var grow:=1.+2.7*pow(born-1.,3.)+1.7*pow(born-1.,2.)
-		var salute:=sin(PI*Cue.phase(t,Cue.LIGHTS+.36,.31))
+		var salute:=Cue.swell(t,Cue.LIGHTS+.36,Cue.LIGHTS+.47,Cue.LIGHTS+.67)
 		grow+=salute*(.14 if i==4 else .046)
 		if i==4 and salute>.01:
 			FX.spark(s,start+Vector2(29.,-29.),23.*salute,WHITE,.27)
 		var wind:=smoothstep(launch-.072,launch,t)
 		start.y+=24.*(1.-born)-12.*sin(PI*born)+9.*wind
+		start.y-=7.*Cue.swell(t-Cue.LIGHTS,.34+.025*i,.45+.025*i,.66+.025*i)*(1.-wind)
 		s.stars.paint(s,i,start,radius*grow)
 		if born<1.: FX.spark(s,start+Vector2(21.,-23.),16.*sin(PI*born),WHITE,0.)
 		return
