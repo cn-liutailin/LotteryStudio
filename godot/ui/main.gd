@@ -941,9 +941,9 @@ func events():
 	if mode=="live":
 		button(row,"独立彩排",func():open_session(event_id,"rehearsal",active.config))
 		button(row,"导出网页配置",func():choose(true,"*.json ; 网页配置",write_config,"events.json"))
-	hint(panel,"导出后将 events.json 放入网页的 config 目录并发布。独立彩排使用 %d 人，不影响正式名单和开奖结果。"%REHEARSAL_SIZE)
+	hint(panel,"选择后点击「打开活动」切换。独立彩排使用 %d 名虚拟参与者。"%REHEARSAL_SIZE)
 	if mode=="live" and not active.locked():
-		event_form(false,panel)
+		event_form(false)
 	else:
 		var summary:=card(body)
 		wrap_label(summary,active.config.name,21)
@@ -1103,16 +1103,63 @@ func _restore_event(entry:String):
 
 
 
+func _form_section(parent,number:String,title:String) -> VBoxContainer:
+	var group:=card(parent,true,Color.WHITE,16)
+	group.add_theme_constant_override("separation",10)
+	var head:=line(group,9)
+	badge(head,number,SOFT,VIOLET,14)
+	label(head,title,19)
+	rule(group)
+	return group
+
+func _field_group(parent,title:String,status:String) -> VBoxContainer:
+	var group:=stack(parent,5,true)
+	var header:=line(group,8)
+	label(header,title,15,INK)
+	match status:
+		"必填": badge(header,status,Color("ffeaf1"),DANGER,12)
+		"选填": badge(header,status,Color("f1f0f6"),MUTED,12)
+		_: badge(header,status,SOFT,VIOLET,12)
+	return group
+
+func _form_input(parent,title:String,status:String,value:String,placeholder:String="",help:String="") -> LineEdit:
+	var group:=_field_group(parent,title,status)
+	var entry:=edit(group,value,placeholder)
+	entry.accessibility_name=title+"，"+status
+	if help!="":
+		wrap_label(group,help,13,MUTED)
+		entry.tooltip_text=help
+	return entry
+
 func _claim_field(panel:Control,cfg:Dictionary) -> LineEdit:
-	var field:=form_row(panel,"领号链接",cfg.get("claim_url",""),"https://…  已发布的领号网页地址")
+	var field:=_form_input(panel,"领号链接","选填",cfg.get("claim_url",""),"https://…  已发布的领号网页","用于大屏二维码，可在网页发布后补填。")
 	field.name="ClaimUrl"
-	field.accessibility_name="领号链接"
 	return field
 
-func event_form(fresh:bool,panel=null):
+func _form_error(control:Control,message:String):
+	notify(message,true)
+	var group:=control.get_parent()
+	var warning:=group.get_node_or_null("FieldWarning") as Label
+	if not warning:
+		warning=wrap_label(group,message,14,DANGER)
+		warning.name="FieldWarning"
+		group.move_child(warning,control.get_index()+1)
+		var dismiss:=func():
+			warning.hide()
+			if note.text==warning.text: note.text=""
+		if control is LineEdit:
+			control.text_changed.connect(func(_value):dismiss.call())
+		elif control is TextEdit:
+			control.text_changed.connect(dismiss)
+	warning.text=message
+	warning.show()
+	control.grab_focus()
+	_reveal_actions(group)
+
+func event_form(fresh:bool):
 	if fresh:
 		clear(body)
-		panel=card(body)
+		scroll.scroll_vertical=0
 	var cfg:Dictionary=Core.event_template() if fresh else active.config.duplicate(true)
 	var today:=Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system())+28800)
 	if fresh:
@@ -1120,41 +1167,62 @@ func event_form(fresh:bool,panel=null):
 		cfg.name=""
 		cfg.start=today+" 17:00:00"
 		cfg.end=today+" 20:00:00"
-	label(panel,"创建正式活动" if fresh else "编辑当前活动",20)
-	var title_row:=line(panel)
-	label(title_row,"活动名称",15,MUTED).custom_minimum_size.x=95
+	var heading:=flow(body,10)
+	label(heading,"创建正式活动" if fresh else "编辑当前活动",20)
+	if not fresh:
+		var current_id:=badge(heading,event_id,SOFT,VIOLET)
+		current_id.tooltip_text=event_id
+		current_id.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		current_id.custom_minimum_size.x=clampf(current_id.get_minimum_size().x+event_id.length()*9,130,270)
+	var top:=adaptive(body,850,14)
+	var basic:=_form_section(top,"01","活动信息")
+	var title_row:=_field_group(basic,"活动名称","必填")
 	var namebox:=TextEdit.new()
 	namebox.name="EventTitle"
 	namebox.accessibility_name="活动名称，按 Enter 设置票根换行"
 	muted_box(namebox)
 	namebox.wrap_mode=TextEdit.LINE_WRAPPING_NONE
 	namebox.custom_minimum_size.y=96
+	namebox.add_theme_color_override("font_placeholder_color",MUTED)
 	namebox.placeholder_text="例如  校园迎新晚会"
 	namebox.text=cfg.get("ticket_title",cfg.name)
 	mount(title_row,namebox,true)
-	hint(panel,"按 Enter 换行或粘贴多行标题，最多 3 行，共 36 字。票根保留换行，活动列表显示为一行。")
-	var idbox:=form_row(panel,"活动 ID",cfg.id)
+	wrap_label(title_row,"按 Enter 设置票根换行，最多 3 行、共 36 字。",13,MUTED)
+	var idbox:=_form_input(basic,"活动 ID","自动生成" if fresh else "只读",cfg.id,"","可修改，保存后固定。支持 3–48 位大写字母、数字、横线和下划线。" if fresh else "用于识别本场凭证，保存后不可更改。")
 	idbox.editable=fresh
-	var claim:=_claim_field(panel,cfg)
-	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…  提交抽奖凭证的问卷地址")
+	var registration:=_form_section(top,"02","报名与问卷")
+	var times:=adaptive(registration,510,10)
+	var start:=_form_input(times,"报名开始","必填",cfg.start)
+	var end:=_form_input(times,"报名截止","必填",cfg.end)
+	wrap_label(registration,"北京时间，格式为 YYYY-MM-DD HH:MM:SS。",13,MUTED)
+	var url:=_form_input(registration,"问卷链接","必填",cfg.form_url,"https://…  参与者提交凭证的问卷地址")
 	url.name="FormUrl"
-	var field:=form_row(panel,"飞书题名",cfg.get("feishu_field","抽奖凭证"),"填写飞书表单中的问题名称")
-	hint(panel,"飞书多维表格分享链接会自动预填凭证，题名需完全一致。其他问卷使用手动复制。")
-	var banner:=form_row(panel,"票根横幅",cfg.get("banner_url",""),"选填  https://…  图片直链")
-	hint(panel,"横幅建议 1600 × 900，图床需允许跨域读取。留空使用默认插画。")
-	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则右下角印领票日期")
-	var start:=form_row(panel,"报名开始",cfg.start)
-	var end:=form_row(panel,"报名截止",cfg.end)
-	hint(panel,"时间统一使用北京时间。每行一个奖项，格式为「奖项名称 | 总名额 | 每轮人数 | 奖品名称」。每轮人数默认 10，奖品名称选填。")
+	wrap_label(url.get_parent(),"填写收集凭证的问卷分享链接，领号网页地址请填在第 04 区。",13,MUTED)
+	var field:=_form_input(registration,"飞书题名","选填",cfg.get("feishu_field","抽奖凭证"),"抽奖凭证","与表单题名保持一致。留空默认使用「抽奖凭证」。")
+	field.name="FeishuField"
+	var update_field:=func(value:String):
+		field.get_parent().visible=Codec.matches(value.strip_edges(),"(?i)^https://([a-z0-9-]+[.])*feishu[.]cn/share/base/form/[a-z0-9_-]+/?([?#].*)?$")
+	url.text_changed.connect(update_field)
+	update_field.call(url.text)
+	var bottom:=adaptive(body,850,14)
+	var awards:=_form_section(bottom,"03","奖项设置")
+	var prize_group:=_field_group(awards,"奖项列表","必填")
+	wrap_label(prize_group,"每行一个奖项，用竖线分隔。",13,MUTED)
 	var box:=TextEdit.new()
 	box.name="PrizeLines"
-	box.accessibility_name="奖项名称、总名额、每轮人数、奖品名称（选填）"
+	box.accessibility_name="奖项名称、总名额必填，每轮人数和奖品名称选填"
 	muted_box(box)
-	box.custom_minimum_size.y=112
+	box.custom_minimum_size.y=140
 	for p in cfg.prizes:
 		box.text+=Core.prize_line(p)+"\n"
-	mount(panel,box,true)
-	var row:=flow(panel)
+	mount(prize_group,box,true)
+	wrap_label(prize_group,"奖项名称 | 总名额 | 每轮人数 | 奖品名称",14,VIOLET)
+	wrap_label(prize_group,"前两项必填。每轮人数默认 10 人，奖品名称可省略。",13,MUTED)
+	var extras:=_form_section(bottom,"04","领号与票根")
+	var claim:=_claim_field(extras,cfg)
+	var banner:=_form_input(extras,"票根横幅","选填",cfg.get("banner_url",""),"https://…  图片直链","建议 1600 × 900，需允许跨域读取。留空使用默认插画。")
+	var datebox:=_form_input(extras,"活动日期","选填",cfg.get("event_date",""),"YYYY-MM-DD","印在票根右下角，留空使用领票日期。")
+	var row:=flow(body)
 	button(row,"保存活动",func():
 		cfg.id=idbox.text.strip_edges().to_upper()
 		var lines:=PackedStringArray()
@@ -1163,7 +1231,7 @@ func event_form(fresh:bool,panel=null):
 			if not part.is_empty():
 				lines.append(part)
 		if lines.size()>3:
-			notify("票根标题最多 3 行，请减少换行。",true)
+			_form_error(namebox,"活动名称最多 3 行，请减少换行。")
 			return
 		cfg.name="".join(lines)
 		cfg.erase("ticket_title")
@@ -1172,11 +1240,23 @@ func event_form(fresh:bool,panel=null):
 		cfg.claim_url=claim.text.strip_edges()
 		cfg.form_url=url.text.strip_edges()
 		cfg.erase("wjx_activity")
-		cfg.feishu_field=field.text.strip_edges()
+		cfg.feishu_field=field.text.strip_edges() if field.get_parent().visible else ""
 		cfg.banner_url=banner.text.strip_edges()
 		cfg.event_date=datebox.text.strip_edges()
 		cfg.start=Codec.time_text(start.text)
 		cfg.end=Codec.time_text(end.text)
+		if cfg.name.is_empty() or cfg.name.length()>36:
+			_form_error(namebox,"请输入 1–36 字的活动名称。")
+			return
+		if not Codec.valid_event(cfg.id):
+			_form_error(idbox,"请检查活动 ID，首位必须为字母或数字。")
+			return
+		if cfg.start.is_empty() or cfg.end.is_empty() or cfg.start>=cfg.end:
+			_form_error(start if cfg.start.is_empty() else end,"请检查报名时间，截止时间须晚于开始时间。")
+			return
+		if not Codec.matches(cfg.form_url,"^https://[^ /?#]+/[^ ]*$"):
+			_form_error(url,"请填写完整的 HTTPS 问卷链接。")
+			return
 		cfg.erase("min_year")
 		cfg.erase("max_year")
 		cfg.prizes=[]
@@ -1185,15 +1265,20 @@ func event_form(fresh:bool,panel=null):
 				continue
 			var award:=Core.parse_prize(raw)
 			if award.is_empty():
-				notify("请按「奖项名称 | 总名额 | 每轮人数 | 奖品名称（选填）」填写  ·  "+raw,true)
+				_form_error(box,"请检查奖项格式  ·  "+raw)
 				return
 			cfg.prizes.append(award)
 		var problem:=Core.check_config(cfg)
 		if problem:
-			notify(problem,true)
+			var target:Control=box
+			if problem.contains("活动日期"): target=datebox
+			elif problem.contains("领号"): target=claim
+			elif problem.contains("横幅"): target=banner
+			elif problem.contains("飞书"): target=field
+			_form_error(target,problem)
 		elif fresh:
 			if cfg.id==Codec.DEMO or DirAccess.dir_exists_absolute(storage_path(cfg.id,"live")):
-				notify("活动 ID 已占用，请更换",true)
+				_form_error(idbox,"活动 ID 已占用，请更换")
 				return
 			open_session(cfg.id,"live",cfg,1)
 		elif active.setup(cfg):

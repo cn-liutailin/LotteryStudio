@@ -75,6 +75,23 @@ func run():
 	root.size_changed.connect(func(): surface.size=Vector2i(root.get_visible_rect().size))
 	surface.add_child(main)
 	check(main.active==null and not main.rail.visible,"clean start")
+	var form=main.body.find_child("FormUrl",true,false)
+	var question=main.body.find_child("FeishuField",true,false)
+	check(not question.is_visible_in_tree(),"question hidden for empty form")
+	form.text="https://my.feishu.cn/share/base/form/sample"
+	form.text_changed.emit(form.text)
+	check(question.is_visible_in_tree(),"question visible for Feishu")
+	var initial_save=main.body.find_children("*","Button",true,false).filter(func(b):return b.text=="保存活动")[0]
+	initial_save.pressed.emit()
+	await settle()
+	check(main.body.find_child("EventTitle",true,false).has_focus(),"missing title receives focus")
+	check(not main.scroll.get_h_scroll_bar().visible and in_bounds(form),"create activity fits")
+	check(main.body.find_child("FieldWarning",true,false).is_visible_in_tree(),"inline validation")
+	main.body.find_child("EventTitle",true,false).insert_text_at_caret("春季校园音乐节")
+	await settle()
+	check(not main.body.find_child("FieldWarning",true,false).visible,"inline error clears on input")
+	if OS.get_environment("LS_IMAGES")!="":
+		surface.get_texture().get_image().save_png(OS.get_environment("LS_IMAGES").path_join("setup.png"))
 	var initial:=event_template()
 	initial.id="TRIAL-000"
 	initial.prizes[0].item_name="无线降噪耳机"
