@@ -323,7 +323,7 @@ func run():
 	main.active.config.claim_url=saved_url
 	main.body.find_child("ShowClaim",true,false).pressed.emit()
 	check(main.stage_status.text=="领号" and main.section==0,"claim shown from control page")
-	check(main.view.mode=="join" and main.view.title=="请扫码领号" and not main.view.has("recipients"),"claim QR replaces result")
+	check(main.view.mode=="join" and main.view.title=="请扫码领号参与活动抽奖" and not main.view.has("recipients"),"claim QR replaces result")
 	check(not main.view.has("item_name") and main.view.hint=="" and main.view.footer=="","join has no extra instructions")
 	var original=main.view.qr.get_image()
 	check(original.get_width()!=64 and original.get_width()==original.get_height(),"legacy QR ignored")
