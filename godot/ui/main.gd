@@ -359,7 +359,7 @@ func open_session(id:String,kind:String,new_config:Dictionary={},destination:=0)
 
 func waiting():
 	view.clear()
-	view.merge({"palette":palette,"still":low_motion,"black":false,"mode":"ready","practice":mode!="live","practice_label":mode_label(),"title":active.config.get("name","LotteryStudio"),"hint":"扭蛋就绪  ·  敬请期待","footer":"L U C K Y    D R A W"})
+	view.merge({"palette":palette,"still":low_motion,"black":false,"mode":"ready","practice":mode!="live","practice_label":mode_label(),"title":Stage.activity_title(active.config),"hint":"扭蛋就绪  ·  敬请期待","footer":"L U C K Y    D R A W"})
 	if active.blocked:
 		view.black=true
 	elif active.unpublished():
@@ -1187,7 +1187,7 @@ func event_form(fresh:bool):
 	namebox.placeholder_text="例如  校园迎新晚会"
 	namebox.text=cfg.get("ticket_title",cfg.name)
 	mount(title_row,namebox,true)
-	wrap_label(title_row,"按 Enter 设置票根换行，最多 3 行、共 36 字。",13,MUTED)
+	wrap_label(title_row,"按 Enter 换行，最多 3 行、共 36 字。票根保留原分行，大屏将第 2、3 行合为一行。",13,MUTED)
 	var idbox:=_form_input(basic,"活动 ID","自动生成" if fresh else "只读",cfg.id,"","可修改，保存后固定。支持 3–48 位大写字母、数字、横线和下划线。" if fresh else "用于识别本场凭证，保存后不可更改。")
 	idbox.editable=fresh
 	var registration:=_form_section(top,"02","报名与问卷")

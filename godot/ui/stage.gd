@@ -263,6 +263,13 @@ func _winner_name(text:String,at:Vector2,fs:int,room:float,line_height:float,alp
 	_word(a,at-offset,px,Color(INK,alpha),room)
 	_word(b,at+offset,px,Color(INK,alpha),room)
 
+static func activity_title(cfg:Dictionary) -> String:
+	var text:String=cfg.get("ticket_title",cfg.get("name","LotteryStudio"))
+	var lines:=text.split("\n",false)
+	if lines.size()<=1:
+		return text
+	return lines[0]+"\n"+"".join(lines.slice(1))
+
 func _draw():
 	if size.x<1 or size.y<1 or view.is_empty() or view.get("black",false) or not layer or not backdrop.visible:
 		draw_rect(Rect2(Vector2.ZERO,size),Color.BLACK)
@@ -282,7 +289,14 @@ func _draw():
 	var title_color:=INK.lerp(Color.WHITE,white_mix)
 	var detail_color:=Color("654d89").lerp(Color("f5f0ff"),white_mix)
 	var item:String=view.get("item_name","")
-	if item.is_empty():
+	if view.mode=="ready" and view.title.contains("\n"):
+		var lines:=str(view.title).split("\n",false,1)
+		var room:=w-410.
+		var widest:=maxf(font.get_string_size(lines[0],HORIZONTAL_ALIGNMENT_LEFT,-1,48).x,font.get_string_size(lines[1],HORIZONTAL_ALIGNMENT_LEFT,-1,48).x)
+		var fs:=clampi(floori(48.*room/maxf(1.,widest)),1,48)
+		_word(lines[0],Vector2(cx,95.-fs*.60),fs,title_color,room)
+		_word(lines[1],Vector2(cx,95.+fs*.60),fs,title_color,room)
+	elif item.is_empty():
 		_word(view.title,Vector2(cx,110 if view.mode=="join" else 95),60 if view.mode=="join" else 56,title_color,w-410)
 	else:
 		_word(view.title,Vector2(cx,64),52,title_color,w-410)
