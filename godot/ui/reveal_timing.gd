@@ -1,0 +1,52 @@
+@tool
+extends RefCounted
+## One show clock for the projector, operator preview, sound and automatic paging.
+## Star Pull's five-star timing, adapted to start on publication (all times in seconds).
+const LAUNCH := .93
+const FLY := .78
+const CHARGE := LAUNCH + FLY
+const BEATS := [0., .410, .792, 1.146]
+const BEAT_TIME := .270
+const CRACK := CHARGE + 1.472
+const IMPACT := CRACK + .455
+const STRIKE := .062
+const POP := IMPACT + 3. * STRIKE
+const THROW := .660
+const REWARD := POP + THROW
+const SPIN := 1.30
+const SHOW_NAMES := REWARD + SPIN + .25
+# The five lights stay in front when the 3D stamp and rays recede.
+const LIGHTS := REWARD + .39
+const RELEASE := SHOW_NAMES - .32
+const LAND := SHOW_NAMES + .12
+const STAGGER := .05
+const HOLD := .085
+const HOP := .56
+const SWEEP := .88
+const SINGLE_SETTLED := LAND + .52
+const SETTLED := LAND + 4. * STAGGER + 2. * HOP + .15
+const STEP_TIME := .26
+
+static func phase(t:float, start:float, duration:float) -> float:
+	return clampf((t-start)/duration, 0., 1.)
+
+static func ease(t:float) -> float:
+	return 1.-pow(1.-clampf(t,0.,1.),3.)
+
+static func light_in(t:float,i:int) -> float:
+	return phase(t,LIGHTS+.09*i,.26)
+
+static func takeoff(i:int,solo:bool) -> float:
+	return RELEASE+(absf(i-2)*.023 if solo else i*STAGGER)
+
+static func beat(t:float) -> int:
+	for i in range(BEATS.size()-1,-1,-1):
+		if t>=CHARGE+BEATS[i] and t<CHARGE+BEATS[i]+BEAT_TIME:
+			return i
+	return -1
+
+static func dim(t:float) -> float:
+	return smoothstep(LAUNCH,LAUNCH+.42,t)*(1.-smoothstep(SHOW_NAMES-.30,SHOW_NAMES,t))
+
+static func lift(t:float) -> float:
+	return 19.*smoothstep(CHARGE,CHARGE+.85,t)

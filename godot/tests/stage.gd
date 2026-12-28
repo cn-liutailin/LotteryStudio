@@ -179,9 +179,81 @@ func run():
 	var rev:int=main.active.storage.revision
 	stage.sync_frame(start+0.7)
 	check(rig.prize.visible and not rig.stamp.visible,"release")
-	stage.sync_frame(start+1.3)
-	check(rig.stamp.visible and rig.upper.position.y>0.02,"open and stamp")
-	stage.sync_frame(start+3.6)
+	var cue=stage.Timing
+	stage.sync_frame(start+cue.CHARGE)
+	check(stage.effects.visible and rig.lens.cull_mask==rig.HERO and not rig.stamp.visible,"capsule in isolation")
+	for i in 4:
+		stage.sync_frame(start+cue.CHARGE+cue.BEATS[i]+.135)
+		check(rig.prize.scale.x>5.36*(1.09+.07*i) and rig.upper.position.y<.02,"four distinct charge beats")
+	stage.sync_frame(start+stage.POP-.04)
+	check(rig.prize.visible and not rig.stamp.visible and rig.prize.scale.x<4.1 and rig.upper.position.y>.045,"compressed and cracked")
+	stage.sync_frame(start+stage.POP+.22)
+	check(rig.upper.position.x<0 and rig.lower.position.x>0 and rig.lower.position.y<0 and not rig.stamp.visible,"opposite shell paths")
+	stage.sync_frame(start+cue.REWARD+.4)
+	check(not rig.prize.visible and rig.stamp.visible and rig.stamp.scale.x>2.,"foil star after shells clear")
+	stage.sync_frame(start+stage.SHOW_NAMES-.33)
+	check(rig.stamp.visible and stage.effects.visible,"five star hold")
+	var stars=stage.stars
+	check(stars.models.size()==5 and stars.foils.size()==5,"five companions share one render target")
+	check(rig.stamp.get_child_count()==7 and rig.stamp.get_child(1).material_override==rig.star_ink,"only hero has eyes and cheeks")
+	var white_rim:ShaderMaterial=rig.stamp.get_child(0).material_override
+	check(white_rim.get_shader_parameter("base")==Color.WHITE and white_rim.next_pass!=null,"white sticker rim around the hero")
+	var hero_foil:ShaderMaterial=rig.stamp.get_child(2).material_override
+	for i in 5:
+		var star:Node3D=stars.models[i]
+		var rim:ShaderMaterial=star.get_child(0).material_override
+		var same:bool=star.get_child_count()==3 and rim.get_shader_parameter("base")==Color.WHITE and rim.next_pass!=null
+		for part in 3:
+			same=same and star.get_child(part).mesh==rig.stamp.get_child(part).mesh
+		check(same and stars.foils[i].shader==hero_foil.shader,"faceless companions share all three meshes, including the white rim")
+		check(stars.foils[i]!=hero_foil and stars.foils[i]!=stars.foils[(i+1)%5] and stars.foils[i].get_shader_parameter("companion"),"independent gold highlights")
+	check(cue.light_in(cue.LIGHTS+.21,0)>cue.light_in(cue.LIGHTS+.21,1) and cue.light_in(cue.LIGHTS+.21,4)==0.,"staggered entrance")
+	var entry:Basis=stars.models[0].basis
+	stage.sync_frame(start+lerpf(cue.RELEASE,cue.LAND,.5))
+	check(stars.models[0].basis.z.z<-.9 and stars.models[4].basis.z.z>.8,"stars turn in 3D at staggered times")
+	stage.sync_frame(start+stage.SHOW_NAMES-.33)
+	check(stars.models[0].basis.is_equal_approx(entry),"identical pose on replay")
+	check(cue.RELEASE>cue.REWARD+1.15 and cue.RELEASE<cue.SHOW_NAMES and cue.LAND>cue.SHOW_NAMES,"star handoff bridges the fade")
+	var tickets=stage.winners
+	for width in [1200.,1600.,2100.,2440.]:
+		tickets.layout(width,10,461.)
+		for lane in 5:
+			var left:Vector2=tickets.badge(lane)
+			var right:Vector2=tickets.badge(lane+5)
+			check(left.x<width*.5 and right.x>width*.5 and is_equal_approx(left.y,right.y),"five matching star paths")
+			check(is_equal_approx(tickets.hit(lane+5)-tickets.hit(lane),cue.HOP),"stamp timing follows the jump")
+		tickets.layout(width,1,461.)
+		check(tickets.home(2).is_equal_approx(Vector2(width*.5,658.)) and tickets.crown(2,true).y<300.,"single winner crown")
+		check(tickets.print_progress(0.)==0. and tickets.print_progress(cue.SINGLE_SETTLED-cue.LAND)==1.,"solo stars fade into the ticket before paging")
+		var safe:=true
+		var printed:=true
+		var aligned:=true
+		for number in range(2,101):
+			tickets.layout(width,number,461.)
+			var anchor:Vector2=tickets.stamp_center()/tickets.cell
+			aligned=aligned and anchor.is_equal_approx(Vector2(-.436,0.) if number<=10 else Vector2(-.394,-.151))
+			for idx in number:
+				var pos:Vector2=tickets.center(idx)
+				var half:Vector2=tickets.cell*.5
+				var end:float=tickets.hit(idx)+(.60 if number<=10 else .41)
+				printed=printed and tickets.print_progress(cue.SETTLED-tickets.hit(idx))==1.
+				safe=safe and pos.x>half.x and pos.x+half.x<width and pos.y-half.y>146. and pos.y+half.y<777. and end<cue.SETTLED
+		check(aligned,"group watermark aligns with the stamp at "+str(width))
+		check(printed,"all stickers fade to paper by the end of the reveal at "+str(width))
+		check(safe,"2 to 100 recipients fit stage and finish on time at "+str(width))
+	stage.sync_frame(start+cue.LAND+.1)
+	check(stage.age<stage.SETTLED and not stage.effects.visible and not stage.toy.visible,"tickets continue after the cabinet and rays leave")
+	stage.view.skip=true
+	stage.sync_frame(start+cue.LAND+.11)
+	check(stage.age>=stage.SETTLED and stage.view.recipients.size()==21,"skip during star flight shows all recipients")
+	check(stars.models.all(func(star):return not star.visible),"skip releases all traveling stars")
+	for age in [cue.SINGLE_SETTLED,10.]:
+		stars.sample_at(age,1,stage.sc)
+		check(stars.render_target_update_mode==SubViewport.UPDATE_DISABLED and stars.models.all(func(star):return not star.visible),"solo ticket replaces the crown after landing")
+	check(tickets.outline==rig.Shapes.star_profile(1.) and tickets.gold_face.size()==tickets.outline.size(),"badge profile matches the 3D star")
+	stage.view.skip=false
+	stage.sync_frame(start+stage.SETTLED+.01)
+	check(not stage.toy.visible and not stage.effects.visible and not rig.stamp.visible,"clear frame for names")
 	check(not rig.prize.visible and not rig.stamp.visible and not rig.spinning,"settled")
 	check(not stage.toy.visible and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"results release the stage")
 	check(stage.view.title==trial.prizes[0].name and main.active.eligible_count()==979,"rehearsal title and pool after 21 winners")
@@ -200,12 +272,14 @@ func run():
 	check(stage.view.recipients.size()==1 and stage.view.offset==20,"last page")
 	main.display_round(0,0)
 	check(stage.view.recipients==first and main.active.storage.revision==rev and order==main.active.rounds[0].keys_drawn,"replay preserves lottery")
+	stage.sync_frame(stage.view.t+cue.CRACK+.10)
+	check(stage.effects.visible and rig.prize.visible,"replay lightning")
 	stage.view.skip=true
-	stage.sync_frame(stage.view.t+0.3)
-	check(not rig.prize.visible and stage.age>3,"skip")
+	stage.sync_frame(stage.view.t+cue.CRACK+.15)
+	check(not rig.prize.visible and not stage.effects.visible and stage.age>stage.SETTLED,"skip")
 	main.toggle_black()
 	stage.sync_frame(6.0)
-	check(stage.view.black and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED,"blackout stops 3D")
+	check(stage.view.black and not stage.effects.visible and stage.layer.render_target_update_mode==SubViewport.UPDATE_DISABLED and stage.cabinet_view.render_target_update_mode==SubViewport.UPDATE_DISABLED and stars.render_target_update_mode==SubViewport.UPDATE_DISABLED,"blackout stops 3D")
 	main.toggle_black()
 	main.low_motion=true
 	main.waiting()

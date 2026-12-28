@@ -1,4 +1,6 @@
 extends "res://ui/widgets.gd"
+const PublicConfig = preload("res://core/public_config.gd")
+const Archive = preload("res://core/archive.gd")
 const Core = preload("res://core/lottery.gd")
 const Codec = preload("res://core/codec.gd")
 const Importer = preload("res://core/importer.gd")
@@ -144,6 +146,7 @@ func _setup_page():
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_layout()
 	event_form(true)
+	button(body,"从备份恢复活动",restore_picker)
 	if not Portable.trash_entries(data_root).is_empty():
 		_trash_panel()
 		body.move_child(body.get_child(-1),0)
@@ -240,15 +243,16 @@ func confirm(title:String,msg:String,fn:Callable,accept_text:="确认"):
 	d.title=title
 	d.dialog_text=msg
 	d.dialog_autowrap=true
-	d.add_theme_stylebox_override("panel",inked(PAPER,14,17,0))
+	d.add_theme_constant_override("buttons_min_width",116)
+	d.add_theme_constant_override("buttons_min_height",40)
+	d.add_theme_stylebox_override("panel",flat(Color.WHITE,16,EDGE,20))
 	d.get_label().add_theme_color_override("font_color",INK)
 	for action in [d.get_ok_button(),d.get_cancel_button()]:
-		action.custom_minimum_size=Vector2(116,40)
-		for state in ["normal","pressed","hover"]:
-			var bg:Color=GOLD if action==d.get_ok_button() else Color.WHITE
-			action.add_theme_stylebox_override(state,inked(bg if state=="normal" else MINT,16,7,2))
-			action.add_theme_color_override("font_"+("" if state=="normal" else state+"_")+"color",INK)
-		action.add_theme_color_override("font_focus_color",INK)
+		action.add_theme_font_override("font",bold)
+		action.add_theme_font_size_override("font_size",15)
+		action.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+		style_button(action,"primary" if action==d.get_ok_button() else "normal")
+		action.button_down.connect(_press.bind(action))
 	d.ok_button_text=accept_text
 	d.cancel_button_text="取消"
 	d.theme=theme
@@ -674,7 +678,7 @@ func _count_field(parent:VBoxContainer,max_n:int):
 	go.name="Draw"
 	go.custom_minimum_size.y=50
 	go.add_theme_font_size_override("font_size",18)
-	style_button(go,"draw")
+	style_button(go,"primary")
 	action_arrow(go)
 	var update:=func(_value:String=""):
 		var valid:=count.text.length()<=3 and count.text.is_valid_int() and int(count.text)>0 and int(count.text)<=max_n
@@ -730,7 +734,7 @@ func control_room():
 		wrap_label(ops,"已抽取 %d 人"%n,24)
 		hint(ops,"结果已保存。主持人准备好后即可公布。",ACCENT)
 		var reveal_btn:=button(ops,"揭晓本轮名单",reveal)
-		style_button(reveal_btn,"draw")
+		style_button(reveal_btn,"primary")
 		action_arrow(reveal_btn)
 		reveal_btn.custom_minimum_size.y=52
 		reveal_btn.add_theme_font_size_override("font_size",18)
@@ -794,7 +798,7 @@ func _pause_auto():
 
 func _toggle_auto():
 	if not single_mode or view.mode!="result" or view.black or winner_index+1>=view.total: return
-	var wait:=0.0 if view.skip else maxf(0,2.15-(Time.get_ticks_msec()*0.001-view.t))
+	var wait:=0.0 if view.skip else maxf(0,Stage.Timing.SINGLE_SETTLED-(Time.get_ticks_msec()*0.001-view.t))
 	auto_left=0.0 if auto_left>0 else 3.0+wait
 	_update_position()
 
@@ -837,6 +841,7 @@ func request_draw(text:String):
 	title+=" · 第 %02d 轮"%(active.rounds.size()+1)
 	confirm("确认抽取  /  "+mode_label(),"%s\n从 %d 人中抽取 %d 人。保存后不能重抽。"%[title,active.eligible_count(),n],func():
 		if active.draw(prize,n):
+			checkpoint()
 			charge()
 			play("start")
 			show_section(0)
@@ -848,6 +853,7 @@ func reveal():
 		notify("大屏处于黑屏，请先恢复画面",true)
 		return
 	if active.publish():
+		checkpoint()
 		display_round(active.rounds.size()-1,-1)
 	else:
 		notify(active.error,true)
@@ -873,7 +879,7 @@ func display_round(index:int,at:int,skip:=false):
 		else:
 			var start_time:float=view.t
 			play("turn")
-			get_tree().create_timer(1.04).timeout.connect(func():
+			get_tree().create_timer(Stage.POP).timeout.connect(func():
 				if view.mode=="result" and view.t==start_time and not view.skip:
 					play("win"))
 	show_section(0)
@@ -988,7 +994,7 @@ func _delete_panel(select:Choice,ids:Array):
 	typed.name="DeleteID"
 	typed.accessibility_name="确认删除的活动 ID"
 	var row:=flow(guard)
-	var cancel:=button(row,"取消",Callable(),true)
+	var cancel:=button(row,"取消",Callable())
 	cancel.name="CancelDelete"
 	var submit:=button(row,"确认移入回收站",Callable())
 	submit.name="ConfirmDelete"
@@ -1132,7 +1138,8 @@ func event_form(fresh:bool,panel=null):
 	var claim:=_claim_field(panel,cfg)
 	var url:=form_row(panel,"问卷链接",cfg.form_url,"https://…  提交抽奖凭证的问卷地址")
 	url.name="FormUrl"
-	hint(panel,"大屏扫码打开领号网页，复制凭证后跳转问卷。网页还未发布时，领号链接可稍后补填。")
+	var embed:=form_row(panel,"问卷星嵌入",cfg.get("wjx_activity",""),"选填 · 粘贴问卷星嵌入代码或活动码")
+	hint(panel,"嵌入后可在票根页填写，问卷链接用于备用。嵌入留空则直接跳转。")
 	var banner:=form_row(panel,"票根横幅",cfg.get("banner_url",""),"选填  https://…  图片直链")
 	hint(panel,"横幅建议 1600 × 900，图床需允许跨域读取。留空使用默认插画。")
 	var datebox:=form_row(panel,"活动日期",cfg.get("event_date",""),"选填 YYYY-MM-DD，留空则右下角印领票日期")
@@ -1164,6 +1171,10 @@ func event_form(fresh:bool,panel=null):
 			cfg.ticket_title="\n".join(lines)
 		cfg.claim_url=claim.text.strip_edges()
 		cfg.form_url=url.text.strip_edges()
+		cfg.wjx_activity=PublicConfig.activity(embed.text)
+		if embed.text.strip_edges()!="" and cfg.wjx_activity=="":
+			notify("无法识别问卷星嵌入代码，请粘贴 activity 参数值",true)
+			return
 		cfg.banner_url=banner.text.strip_edges()
 		cfg.event_date=datebox.text.strip_edges()
 		cfg.start=Codec.time_text(start.text)
@@ -1203,13 +1214,7 @@ func write_config(path:String):
 		if db.blocked or db.config.is_empty():
 			notify("无法读取 "+id+"，未导出",true)
 			return
-		var c:Dictionary=db.config.duplicate(true)
-		c.erase("prizes")
-		c.erase("claim_url")
-		c.erase("min_year")
-		c.erase("max_year")
-		c.status="closed" if db.locked() else "open"
-		list.append(c)
+		list.append(PublicConfig.export_event(db.config,db.locked()))
 	var f:=FileAccess.open(path,FileAccess.WRITE)
 	if f==null:
 		notify("保存失败",true)
@@ -1224,25 +1229,34 @@ func write_config(path:String):
 
 func imports():
 	var box:=card(body)
-	label(box,"单字段问卷   /   CSV 自动识别编码",21)
+	label(box,"单字段问卷   /   Excel / CSV",21)
 	if active.locked():
 		hint(box,"当前名单已经锁定，共 %d 人。已抽中的学工号不会进入后续抽奖池。"%active.pool.size())
 		hint(box,"名单指纹  "+active.fingerprint)
 		button(box,"前往开奖控制",show_section.bind(0),true)
 		return
-	hint(box,"请先关闭问卷并导出 CSV。观众只填写凭证，提交时间使用平台自带列。若没有时间列，无法校验报名截止时间。")
-	button(box,"选择 CSV 文件",func():choose(false,"*.csv ; CSV",inspect_file),true)
+	hint(box,"请先关闭问卷并导出 XLSX 或 CSV。观众只填写凭证，提交时间使用平台自带列。若没有时间列，无法校验报名截止时间。")
+	button(box,"选择 Excel 或 CSV 文件",func():choose(false,"*.xlsx,*.csv ; Excel / CSV",inspect_file),true)
 
-func inspect_file(path:String):
+func inspect_file(path:String,sheet:=0):
 	var data=Importer.new()
-	var err:String=data.load_file(path)
-	if err:
+	var err:String=data.load_file(path,sheet)
+	if err and data.sheets.size()<=1:
 		notify(err,true)
 		return
 	clear(body)
 	var box:=card(body)
 	wrap_label(box,path.get_file(),20)
-	hint(box,"文件编码  "+data.encoding)
+	if data.sheets.size()>1:
+		label(box,"选择工作表")
+		var tabs:=picker(box,data.sheets,sheet)
+		tabs.item_selected.connect(func(i):inspect_file(path,i))
+		if err:
+			hint(box,err,DANGER)
+			button(box,"重新选择文件",show_section.bind(section))
+			return
+	elif data.sheets.is_empty():
+		hint(box,"文件编码  "+data.encoding)
 	var names:=[]
 	var cred:=-1
 	var when:=-1
@@ -1284,12 +1298,19 @@ func inspect_file(path:String):
 				lines.append("第 %d 条（含表头）    %s"%issue)
 			issues.text="\n".join(lines)
 			mount(panel,issues,true)
+			button(panel,"导出排除明细（不含个人信息）",func():
+				choose(true,"*.csv ; 排除明细",func(path):
+					if PublicConfig.export_issues(path,r.rejected):
+						notify("排除明细已导出")
+					else:
+						notify("导出失败",true),event_id+"-issues.csv"))
 		hint(panel,"有效记录预览（前 5 条）")
 		for p in r.people.slice(0,5):
 			wrap_label(panel,"%s     %s     %s"%[p.display,p.name,p.id],14)
 		button(panel,"确认并锁定 %d 人"%r.people.size(),func():
 			confirm("锁定后不可更改","仅纳入 %d 人，排除 %d 条。\n如有异常请先核对来源，必要时更正后重新导入。"%[r.people.size(),r.rejected.size()],func():
 				if active.lock_pool(r.people,r.source,r.rejected.size()):
+					checkpoint()
 					show_section(0)
 				else:
 					notify(active.error,true)),true).disabled=r.people.is_empty()
@@ -1593,6 +1614,7 @@ func devices():
 	hint(files,"已提交 %d 次操作。开奖前请确认报名数据、名额及演出窗口。备份含姓名和学工号，请保存在受控位置。"%active.storage.revision)
 	var buttons:=flow(files)
 	button(buttons,"打开数据目录",open_data)
+	button(buttons,"从备份恢复活动",restore_picker)
 	button(buttons,"导出活动备份",func():choose(true,"*.zip ; 活动存档",backup,event_id+"-backup.zip"),true)
 	button(buttons,"重新校验记录",func():
 		var checkdb=Core.new(active.storage.folder)
@@ -1605,21 +1627,36 @@ func devices():
 	if active.locked():
 		hint(files,"名单 SHA-256   "+active.fingerprint)
 
+func checkpoint():
+	if mode!="live": return
+	var dir:=data_root.path_join("backups").path_join(event_id)
+	var path:=dir.path_join("%08d-%s.zip"%[active.storage.revision,active.storage.digest.left(12)])
+	if DirAccess.make_dir_recursive_absolute(dir)!=OK or not Archive.save(active,path):
+		call_deferred("notify","本次操作已保存，但自动备份失败。请检查磁盘并手动导出。",true)
+
 func backup(path:String):
-	var zip:=ZIPPacker.new()
-	if zip.open(path)!=OK:
-		notify("无法创建备份文件",true)
-		return
-	var ok:=true
-	var dir:String=active.storage.folder
-	for file in DirAccess.get_files_at(dir):
-		if not file.ends_with(".json") and not file.ends_with(".json.bak"):
-			continue
-		var bytes:=FileAccess.get_file_as_bytes(dir.path_join(file))
-		if bytes.is_empty() or zip.start_file(file)!=OK or zip.write_file(bytes)!=OK or zip.close_file()!=OK:
-			ok=false
-			break
-	if zip.close()!=OK or not ok:
-		notify("导出失败，请勿使用该备份",true)
+	if Archive.save(active,path):
+		notify("已导出并校验，请妥善保管含个人信息的备份")
 	else:
-		notify("活动存档已导出，请限制访问")
+		notify("备份失败，请使用新文件名并检查存档与磁盘空间",true)
+
+func restore_picker():
+	choose(false,"*.zip ; 活动存档",preview_backup)
+
+func preview_backup(path:String):
+	var info:=Archive.inspect(path,data_root)
+	if not info:
+		notify("备份校验失败或为演练数据，未恢复",true)
+		return
+	if id_names.has(info.id) or DirAccess.dir_exists_absolute(storage_path(info.id,"live")):
+		notify("同 ID 活动已存在，禁止覆盖。请在空工作目录恢复。",true)
+		return
+	var msg:="%s  /  %s\n%d 人 · %d 轮 · 记录 %d\n"%[info.name,info.id,info.people,info.rounds,info.revision]
+	if info.pending: msg+="末轮已抽取，尚未揭晓。\n"
+	if info.legacy: msg+="旧版备份无清单，请核对记录数。\n"
+	if info.warning: msg+=info.warning+"\n"
+	confirm("从可信备份恢复正式活动",msg+"请确认这是最新备份，避免遗漏后续兑奖记录。",func():
+		if Archive.inspect(path,data_root,info.digest).is_empty():
+			notify("文件已变化、目标已存在或无法写入，未恢复",true)
+			return
+		open_session(info.id,"live",{},1),"确认恢复")

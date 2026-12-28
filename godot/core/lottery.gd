@@ -57,6 +57,8 @@ static func check_config(cfg: Dictionary) -> String:
 		return "请检查活动日期，格式为 YYYY-MM-DD，也可留空"
 	if not Codec.matches(cfg.form_url,"^https://[^ /?#]+/[^ ]*$"):
 		return "请填写完整的 HTTPS 问卷链接"
+	var embed_problem:=preload("res://core/public_config.gd").issue(cfg)
+	if embed_problem: return embed_problem
 	var claim:String=cfg.get("claim_url","")
 	if not claim.is_empty():
 		var issue:=claim_issue(claim)

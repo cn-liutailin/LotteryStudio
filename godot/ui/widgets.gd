@@ -30,15 +30,15 @@ func set_up_type():
 		var mark:='<g transform="translate(3 3) scale(0.292)">'+check_svg.substr(check_svg.find(">")+1).trim_suffix("</svg>")+'</g>' if checked else ""
 		var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="%s" stroke="#6943bd" stroke-width="1.7"/>%s</svg>'%[fill,mark]
 		theme.set_icon(path,"CheckBox",DPITexture.create_from_string(svg))
-	theme.set_stylebox("panel","PopupMenu",inked(PAPER,13,9,0))
-	theme.set_stylebox("hover","PopupMenu",flat(MINT,9))
+	theme.set_stylebox("panel","PopupMenu",flat(Color.WHITE,13,EDGE,9))
+	theme.set_stylebox("hover","PopupMenu",flat(SOFT,9))
 	theme.set_constant("v_separation","PopupMenu",11)
 	theme.set_stylebox("panel","TooltipPanel",flat(INK,9,INK,9))
 	theme.set_color("font_color","TooltipLabel",Color.WHITE)
 	for key in ["font_color","font_hover_color","font_accelerator_color"]:
 		theme.set_color(key,"PopupMenu",INK)
-	theme.set_stylebox("grabber","VScrollBar",flat(LILAC,6,INK))
-	theme.set_stylebox("grabber_highlight","VScrollBar",flat(PINK,6,INK))
+	theme.set_stylebox("grabber","VScrollBar",flat(LILAC,6))
+	theme.set_stylebox("grabber_highlight","VScrollBar",flat(VIOLET,6))
 	theme.set_stylebox("scroll","VScrollBar",flat(Color("f1ebff"),6,Color.TRANSPARENT,4))
 
 func inked(bg:Color,r:int,pad:int,drop:=3,stroke:=2) -> StyleBoxFlat:
@@ -246,7 +246,7 @@ func action_icon(b:Button,kind:String,col:Color,side:=18) -> Control:
 
 func action_arrow(b:Button):
 	b.draw.connect(func():
-		var color:=Color("948da4") if b.disabled else INK
+		var color:=b.get_theme_color("font_disabled_color" if b.disabled else "font_color")
 		var x:=b.size.x*0.5+b.get_theme_font("font").get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,b.get_theme_font_size("font")).x*0.5+8
 		var a:=Vector2(x,roundf(b.size.y/2))
 		Glyph.paint(b,"arrow",a+Vector2(8,0),21,color))
@@ -259,17 +259,14 @@ func style_button(b:Button,variant:String):
 		"primary":[VIOLET,Color("5531a9"),Color("46288c"),Color.WHITE,VIOLET],
 		"subtle":[Color("f4f1fb"),Color("eae2ff"),LILAC,VIOLET,Color.TRANSPARENT],
 		"quiet":[Color.TRANSPARENT,SOFT,LILAC,MUTED,Color.TRANSPARENT],
-		"draw":[GOLD,Color("ffda57"),Color("ffc54d"),INK,INK],
 		"danger":[Color("fff1f4"),Color("ffdeea"),Color("ffcbda"),DANGER,Color("f4cad7")]
 	}[variant]
-	var radius:=26 if variant=="draw" else 22
+	var radius:=22
 	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
 		var index:=0 if state=="normal" else (1 if state=="hover" else 2)
 		var off:bool=state=="disabled"
-		var edge:Color=colors[4] if state=="normal" or variant=="draw" else (VIOLET if variant=="normal" else colors[4])
+		var edge:Color=colors[4] if state=="normal" else (VIOLET if variant=="normal" else colors[4])
 		var sb:=flat(Color("f6f5fa") if off else colors[index],radius,Color("ece9f1") if off else edge,12)
-		if variant=="draw" and not off:
-			sb=inked(colors[index],26,14,0 if index==2 else 3)
 		sb.content_margin_top=7
 		sb.content_margin_bottom=7
 		b.add_theme_stylebox_override(state,sb)
@@ -285,7 +282,7 @@ func edit(parent,value:String,placeholder:String="",width:=120,expand:=true) -> 
 	e.placeholder_text=placeholder
 	e.custom_minimum_size=Vector2(width,43)
 	e.add_theme_stylebox_override("normal",flat(Color("fcfbff"),11,Color("cfc7de"),12))
-	e.add_theme_stylebox_override("focus",inked(Color.TRANSPARENT,11,12,0,2))
+	e.add_theme_stylebox_override("focus",flat(Color.TRANSPARENT,11,VIOLET,12))
 	e.add_theme_color_override("font_color",INK)
 	e.add_theme_color_override("caret_color",VIOLET)
 	e.add_theme_color_override("selection_color",Color("d7caf8"))

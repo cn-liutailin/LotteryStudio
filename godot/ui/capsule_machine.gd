@@ -11,6 +11,10 @@ const BODIES := [PINK,Color("91caff"),MINT]
 const COLORS := [Color("ff777c"),Color("b79aff"),Color("83bdfc"),MINT,GOLD,PINK]
 const RAD := 0.293
 const CENTER := Vector3(0,1.17,0)
+const Cue = preload("res://ui/reveal_timing.gd")
+const FOIL = preload("res://ui/platinum_foil.gdshader")
+const CABINET := 1
+const HERO := 2
 const STEP := 1.0/60.0
 const TOON = """
 shader_type spatial;
@@ -61,9 +65,12 @@ var balls:=[]
 var pos:=[]
 var vel:=[]
 var prize:Node3D
+var foils:Array[ShaderMaterial]=[]
+var lens:Camera3D
 var upper:Node3D
 var lower:Node3D
 var stamp:Node3D
+var star_ink:=StandardMaterial3D.new()
 var toy_shader:=Shader.new()
 var ink_shader:=Shader.new()
 var mats:={}
@@ -111,12 +118,33 @@ func _plate(dim:Vector3,r:float,b:float,at:Vector3,col:Color,ink:float) -> MeshI
 func _rim(bottom:float,top:float,h:float,b:float,y:float,col:Color,ink:float) -> MeshInstance3D:
 	return _part(rig,Shapes.new().drum(bottom,top,h,b),Vector3.UP*y,col,ink)
 
+func _foil(surface:MeshInstance3D,badge:=false,underside:=false) -> ShaderMaterial:
+	var mat:=ShaderMaterial.new()
+	mat.shader=FOIL
+	mat.set_shader_parameter("badge",badge)
+	mat.set_shader_parameter("underside",underside)
+	mat.next_pass=surface.material_override.next_pass
+	surface.material_override=mat
+	return mat
+
 func _capsule(root:Node3D,color:Color,split:=false):
-	var shell:=Shapes.new().shell(RAD,0.0,PI/2,16,48)
+	var shell:=Shapes.new().shell(RAD,0.0,PI/2,32 if split else 16,96 if split else 48)
 	for side in [-1,1]:
 		var half_node:=_group(root,"Lid" if side==1 else "Cup",Vector3.UP*0.009*side)
-		_part(half_node,shell,Vector3.ZERO,color if side==1 else CREAM,0.015)
-		_part(half_node,Shapes.new().drum(RAD+0.005,RAD+0.005,0.02,0.006),Vector3.ZERO,INK)
+		var surface:=_part(half_node,shell,Vector3.ZERO,color if side==1 else CREAM,0.015)
+		if split:
+			foils.append(_foil(surface,false,side<0))
+			# A rolled lip and concave inner wall remain visible as the cup turns towards us.
+			var inside:=[]
+			for j in 25:
+				var angle:float=PI*.5*(1.-j/24.)
+				inside.append(Vector4(.269*cos(angle),.269*sin(angle),-cos(angle),-sin(angle)))
+			inside.append_array([Vector4(.269,-.006,0,-1),Vector4(.288,-.006,0,-1),Vector4(.296,0,1,0),Vector4(.293,.009,1,0)])
+			_part(half_node,Shapes.new().lathe("open_cup",inside,96),Vector3.ZERO,Color("ffe4a4") if side>0 else Color("d6c5fc"))
+			var band:=[Vector4(.264,0,0,-1),Vector4(.297,0,0,-1),Vector4(.299,.005,1,0),Vector4(.299,.012,1,0),Vector4(.29,.016,0,1)]
+			_part(half_node,Shapes.new().lathe("lip",band,96),Vector3.DOWN*.009,INK)
+		else:
+			_part(half_node,Shapes.new().drum(RAD+0.005,RAD+0.005,0.02,0.006),Vector3.ZERO,INK)
 		if side==-1:
 			half_node.rotation.x=PI
 		if split:
@@ -125,7 +153,26 @@ func _capsule(root:Node3D,color:Color,split:=false):
 			else:
 				lower=half_node
 
+# Animated stars have a die-cut white margin between the two ink contours.
+func build_star(root:Node3D,hero:=false) -> ShaderMaterial:
+	_part(root,Shapes.new().star(.736,.073),Vector3.ZERO,Color.WHITE,.018 if hero else .033)
+	var rim:=_part(root,Shapes.new().star(.693,.098),Vector3.ZERO,INK)
+	rim.material_override=star_ink
+	var front:=_part(root,Shapes.new().star(.66,.116),Vector3.ZERO,GOLD)
+	if hero:
+		for side in [-1,1]:
+			_part(root,Shapes.new().block(Vector3(.054,.124,.056),.025,.01),Vector3(.116*side,0,.068),INK)
+			_part(root,Shapes.new().block(Vector3(.102,.048,.03),.022,.01),Vector3(.224*side,-.081,.064),PINK)
+	else:
+		front.scale=Vector3(.968,.968,1.)
+	var foil:=_foil(front,true)
+	foil.set_shader_parameter("companion",not hero)
+	return foil
+
 func _ready():
+	lens=$StageLens
+	star_ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	star_ink.albedo_color=INK
 	toy_shader.code=TOON
 	ink_shader.code=LINE
 	rig=_group(self,"StarCabinet")
@@ -174,10 +221,10 @@ func _ready():
 	prize=_group(self,"Prize")
 	_capsule(prize,Color("ff839a"),true)
 	stamp=_group(self,"LuckyStar")
-	_part(stamp,Shapes.new().star(0.66,0.11),Vector3.ZERO,GOLD,0.044)
-	for s in [-1,1]:
-		_part(stamp,Shapes.new().block(Vector3(0.054,0.124,0.056),0.025,0.01),Vector3(0.116*s,0,0.068),INK)
-		_part(stamp,Shapes.new().block(Vector3(0.102,0.048,0.03),0.022,0.01),Vector3(0.224*s,-0.081,0.064),PINK)
+	foils.append(build_star(stamp,true))
+	for group in [prize,stamp]:
+		for part in group.find_children("*","MeshInstance3D",true,false):
+			part.layers=HERO
 	update_show(0.0,false,-1.0,0,false)
 
 func _step(t:float,charge:bool):
@@ -239,36 +286,77 @@ func update_show(clock:float,charge:bool,age:float,skin:int,still:bool):
 				turns=fposmod(turns+STEP*3.45,TAU)
 	else:
 		previous_time=clock
-	var kick:=sin(clampf(age/0.38,0,1)*PI)
-	rig.rotation=Vector3(0,0.28+sin(t*0.79)*0.16,0.021*sin(t*1.36)+(0.047*sin(t*13.0) if stir else 0.0))
-	rig.position.y=-0.19+0.073*sin(t*1.72)-kick*0.13
-	var focus:=smoothstep(0.48,0.94,age)*(1.0-smoothstep(1.53,2.05,age))
-	rig.scale=Vector3(1.0+kick*0.045,1.0-kick*0.07,1.0)*(1.0-focus*0.21)
+	var kick:=sin(clampf(age/.38,0,1)*PI)
+	var face_front:=smoothstep(0.,.32,age)
+	var sway:=(1.-face_front)
+	rig.rotation=Vector3(0,(.28+sin(t*.79)*.16)*sway,(.021*sin(t*1.36)+(.047*sin(t*13.) if stir else 0.))*sway)
+	rig.position.y=-.19+.073*sin(t*1.72)*sway-kick*.13
+	rig.scale=Vector3(1.+kick*.045,1.-kick*.07,1.)*(1.+.09*kick)
+	# The small defocus pass can still see layer 1 during the close-up.
+	lens.cull_mask=HERO if age>=Cue.LAUNCH else CABINET|HERO
 	for i in balls.size():
 		balls[i].position=CENTER+pos[i]
 		var angle:float=i*1.851+turns
 		balls[i].rotation=Vector3(0.29*sin(angle*1.4),0.0,angle)
 	for i in 5:
-		var lit:=age>=0 or (i<=int(fposmod(t*5,5)) if charge and not still else i<3)
+		var lit:=age>=i*.052 if age>=0 else (i<=int(fposmod(t*5,5)) if charge and not still else i<3)
 		lamps[i].material_override=_paint(GOLD if lit else Color.WHITE)
-	prize.visible=age>=0.24 and age<1.58
-	stamp.visible=age>=1.0 and age<1.83
-	if not prize.visible and not stamp.visible:
+	_open_capsule(age)
+
+func _open_capsule(age:float):
+	prize.visible=age>=.235 and age<Cue.REWARD
+	stamp.visible=age>=Cue.REWARD and age<Cue.SHOW_NAMES
+	if not prize.visible and not stamp.visible: return
+	var pressure:=Cue.phase(age,Cue.CRACK,.4)
+	for mat in foils:
+		mat.set_shader_parameter("seconds",age)
+		mat.set_shader_parameter("heat",pressure*(1.-smoothstep(Cue.POP,Cue.POP+.15,age)))
+	if stamp.visible:
+		_present(age-Cue.REWARD)
 		return
-	var leap:=clampf((age-0.25)/0.72,0,1)
-	var rise:=smoothstep(0,1,leap)
-	var launch:=rig.transform*Vector3(0,-1.46,1.38)
-	var center:=launch.lerp(Vector3(0,0.02,3.5),rise)
-	center.y+=sin(PI*leap)*0.92
-	var split:=smoothstep(1.06,1.58,age)
-	prize.position=center
-	prize.scale=Vector3.ONE*maxf(0.001,smoothstep(0.235,0.39,age)*(1.02+rise*3.16)*(1.0-smoothstep(1.18,1.59,age)*0.998))
-	prize.rotation.z=(1.0-rise)*TAU+0.13
-	upper.position=Vector3(-0.39,0.42,0.0)*split+Vector3.UP*0.009
-	lower.position=-upper.position
-	upper.rotation.z=-split*0.53
-	lower.rotation.z=PI-split*0.53
-	lower.rotation.x=0.0
-	stamp.position=Vector3(0,0.06,4.92)
-	stamp.rotation=Vector3(0,sin((age-1.04)*9)*0.43,-0.21+0.26*sin(age*6.9))
-	stamp.scale=Vector3.ONE*maxf(0.001,3.32*smoothstep(1.01,1.32,age)*(1-smoothstep(1.53,1.83,age)))
+	# Drop into the tray and rebound twice, then arc away from the receding machine.
+	var fall:=Cue.phase(age,.235,.255)
+	var bounce:=Cue.phase(age,.49,.38)
+	var lift:=absf(sin(bounce*TAU))*(1.-bounce)*.22
+	var start:=Vector3(0,-1.70+.37*(1.-fall*fall)+lift,1.39)
+	var flight:=Cue.phase(age,Cue.LAUNCH,Cue.FLY)
+	var k:=Cue.ease(flight)
+	var size_factor:=(.42+.58*fall)*(1.+4.36*(1.+2.2*pow(flight-1.,3.)+1.2*pow(flight-1.,2.)))
+	var roll:=(.48*(1.-bounce)) if age<Cue.LAUNCH else TAU*(1.-k)
+	var yaw:=k*TAU
+	var z:=lerpf(start.z,3.5,k)+1.2*sin(PI*flight)
+	var y:=lerpf(start.y,.356,k)+.69*sin(PI*flight)+Cue.lift(age)*6.28/(659.*.84)
+	var shake:=0.
+	var beat:=Cue.beat(age)
+	if beat>=0:
+		var f:=Cue.phase(age,Cue.CHARGE+Cue.BEATS[beat],Cue.BEAT_TIME)
+		roll=sin(f*TAU*4)*(.12+beat*.085)
+		shake=(.015+.018*beat)*sin(f*PI)
+		size_factor*=1.+sin(f*PI)*(.10+beat*.07)
+	var compression:=Cue.ease(pressure)
+	if age>=Cue.CRACK:
+		roll=.16*sin(pressure*8.*TAU)
+		shake=.075*compression*(1.-smoothstep(Cue.IMPACT,Cue.POP,age))
+		size_factor*=1.-.26*compression
+	prize.position=Vector3(shake*sin(age*96.),y+shake*cos(age*61.),z)
+	prize.rotation=Vector3(-.1015,yaw,roll)
+	prize.scale=Vector3.ONE*size_factor
+	# Throw the two halves in opposite directions. Gravity acts throughout the spin.
+	var f:=Cue.phase(age,Cue.POP,Cue.THROW)
+	var turn:=smoothstep(0.,.30,f)
+	var slip:=compression*(1.-turn)
+	var taper:=maxf(.001,1.-smoothstep(.60,1.,f))
+	upper.position=Vector3(-1.10*f,.009+.042*slip+(1.14-.70*f)*f,0.)
+	lower.position=Vector3(.81*f,-.009-.64*f*f-.14*turn,0.)
+	upper.rotation=Vector3(-.72*turn,0.,.16*slip-13.*f)
+	lower.rotation=Vector3(PI+.60*turn,0.,7.8*f)
+	upper.scale=Vector3.ONE*taper
+	lower.scale=Vector3.ONE*taper
+
+func _present(elapsed:float):
+	var f:=clampf(elapsed/Cue.SPIN,0.,1.)
+	var spring:=1.-pow(2.,-10.*f)*cos(f*TAU*10./3.)
+	var exit:=smoothstep(Cue.SPIN-.03,Cue.SPIN+.25,elapsed)
+	stamp.position=Vector3(0,.24+1.94*(Cue.ease(f)-1.)+.1*sin(f*PI),3.5)
+	stamp.rotation=Vector3(-.1015,3.*TAU*(1.-Cue.ease(f))-.14,-.12*sin(2.*PI*f))
+	stamp.scale=Vector3.ONE*maxf(.001,2.68*spring*(1.-exit))

@@ -102,21 +102,25 @@ func block(dim:Vector3,r:float,edge:float) -> ArrayMesh:
 			ring+=1
 	return _finish(key)
 
-func star(radius:float, depth:float) -> ArrayMesh:
-	var key:="star"+str([radius,depth])
-	if cache.has(key):
-		return cache[key]
-	# Round every corner of a five-point outline, then join it to an inset face.
+# One rounded profile for the extruded model and the full-resolution ticket print.
+static func star_profile(radius:float) -> PackedVector2Array:
 	var raw:=[]
 	for i in 10:
 		raw.append(Vector2.from_angle(PI/2+TAU*i/10)*radius*(1.0 if i%2==0 else 0.57))
-	var rim:=[]
+	var rim:=PackedVector2Array()
 	for i in 10:
 		var a:Vector2=raw[i].lerp(raw[(i+9)%10],0.24)
 		var b:Vector2=raw[i].lerp(raw[(i+1)%10],0.24)
 		for j in 5:
 			var f:=j/4.0
 			rim.append(a.lerp(raw[i],f).lerp(raw[i].lerp(b,f),f))
+	return rim
+
+func star(radius:float, depth:float) -> ArrayMesh:
+	var key:="star"+str([radius,depth])
+	if cache.has(key):
+		return cache[key]
+	var rim:=star_profile(radius)
 	var n:int=rim.size()
 	var bands:=[Vector3(0.9,-0.5,-1),Vector3(1,-0.27,0),Vector3(1,0.27,0),Vector3(0.9,0.5,1)]
 	for j in bands.size():

@@ -114,6 +114,9 @@ const config=(...events)=>({v:1,events});
    assert(b.y+b.height<=page.viewportSize().height,'copy within first screen');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   };
+  assert.equal(await page.getAttribute('#sound','aria-pressed'),'true');
+  assert.equal(await page.textContent('#year'),event.event_date.slice(0,4));
+  assert.equal(await page.textContent('#issueLabel'),'抽取幸运号码');
   await print();await shot('printing');await tear();await shot('free');
   const labels=await page.evaluate(()=>window.labels);
   if(event.ticket_title)assert.deepEqual(labels.filter(l=>l[3]===330).map(l=>l[0]),event.ticket_title.split("\n"));
@@ -122,12 +125,68 @@ const config=(...events)=>({v:1,events});
   const paper=page.locator('#paper');
   const rect=await paper.boundingBox(),x=rect.x+rect.width*.51,y=rect.y+rect.height*.5;
   await page.mouse.move(x+56,y-82);await page.waitForTimeout(350);
-  assert(await paper.evaluate(p=>p.style.getPropertyValue('--lx')!==""));
+  assert(await paper.evaluate(p=>p.style.getPropertyValue('--yaw')!==""));
   const tilt=page.locator("#tilt");
   const facing=()=>tilt.evaluate(t=>new DOMMatrix(getComputedStyle(t).transform).m33);
   assert(await facing()<.999&&await facing()>.94,"bounded tilt on hover");
+  const foilFrame=()=>page.locator('#prism').evaluate(canvas=>{
+   const g=canvas.getContext("2d");
+   for(const [x,y] of [[8,1],[8,826],[3,508],[540,508],[402,636],[467,408],[432,389],[511,408]]){
+    if(g.getImageData(x,y,1,1).data[3])throw Error("foil outside ticket or on QR");
+   }
+   // Count isolated glints, not the colour of the broad reflection beneath them.
+   const flakes=g.getImageData(18,522,257,240).data;
+   let silver=0,gold=0;
+   for(let i=8;i<flakes.length-8;i+=4){
+    const a=flakes[i+3];
+    if(a<70||a-(flakes[i-5]+flakes[i+11])/2<40)continue;
+    if(flakes[i]>195&&flakes[i+1]>120&&flakes[i]>flakes[i+2]+35)gold++;
+    if(flakes[i+2]>200&&flakes[i+1]>190&&Math.abs(flakes[i]-flakes[i+2])<65)silver++;
+   }
+   if(!gold||!silver)throw Error("missing gold or silver glitter on stub");
+   return [[130,120],[120,650],[238,333]].map(([x,y])=>Array.from(g.getImageData(x,y,24,24).data));
+  });
+  const sealLight=page.locator("#sealLight");
+  const sealFrame=()=>sealLight.evaluate(c=>{
+   const g=c.getContext("2d");
+   if(c.hidden||getComputedStyle(c).pointerEvents!=="none"||g.getImageData(0,0,1,1).data[3]||
+      g.getImageData(104,104,1,1).data[3]!==255)throw Error("sticker face not isolated");
+   return Array.from(g.getImageData(76,45,16,16).data);
+  });
+  const stockFrame=()=>page.locator("#fibres").evaluate(c=>{
+   const g=c.getContext("2d");
+   for(const [x,y] of [[16,2],[16,1652],[5,1017],[804,1272],[934,815]]){
+    if(g.getImageData(x,y,1,1).data[3])throw Error("paper texture outside print");
+   }
+   const sample=g.getImageData(120,679,32,32).data.filter((_,i)=>i%4===0);
+   if(Math.max(...sample)-Math.min(...sample)<10)throw Error("missing paper texture");
+   return Array.from(sample);
+  });
+  const stock=await stockFrame();
+  const firstFoil=await foilFrame(),firstSeal=await sealFrame();
   await page.mouse.move(rect.x+rect.width-16,rect.y+40);
   await page.waitForTimeout(150);await shot("tilted");
+  const secondFoil=await foilFrame();
+  assert.deepEqual(stock,await stockFrame(),"paper fibres stay fixed as reflections move");
+  assert.notDeepEqual(firstSeal,await sealFrame(),"sticker diffraction changes with tilt");
+  for(let i=0;i<3;i++){
+   const alpha=patch=>patch.filter((_,k)=>k%4===3);
+   assert(Math.max(...alpha(firstFoil[i]))>0&&Math.max(...alpha(secondFoil[i]))>0);
+   assert.notDeepEqual(firstFoil[i],secondFoil[i],"foil and glitter on both sections respond to tilt");
+  }
+  // Changing the artwork must change the relief, while a flat print stays smooth.
+  const bevel=()=>page.evaluate(()=>{
+   const c=document.createElement("canvas");c.width=544;c.height=827;
+   TicketArt.laminate(c,.56,.17);
+   const pixels=c.getContext("2d").getImageData(20,20,500,260).data;
+   let edges=0;
+   for(let y=0;y<260;y++)for(let x=1;x<499;x++){
+    const i=(y*500+x)*4+3;
+    if(Math.abs(pixels[i]-(pixels[i-4]+pixels[i+4])/2)>12)edges++;
+   }
+   return edges;
+  });
+  const engraved=await bevel();
   // Both the downloaded file and the live title use this left-aligned print master.
   const left=await page.evaluate(()=>{
    const img=document.querySelector("#ticketArt"),c=document.createElement("canvas");
@@ -138,13 +197,50 @@ const config=(...events)=>({v:1,events});
   });
   assert(left>=56&&left<=84,"event title begins at the left text margin");
   const dl=page.waitForEvent('download');await page.click('#save');await (await dl).saveAs(path.join(out,'ticket.png'));
-  assert.deepEqual(fs.readFileSync(path.join(out,'ticket.png')),Buffer.from((await page.getAttribute('#ticketArt','src')).split(',')[1],'base64'));
+  const saved=fs.readFileSync(path.join(out,'ticket.png'));
+  assert.deepEqual([saved.readUInt32BE(16),saved.readUInt32BE(20)],[1224,2176]);
+  assert(await page.evaluate(async()=>{
+   const card=document.querySelector("#ticketArt"),poster=document.querySelector("#poster");
+   await poster.decode();
+   const c=document.createElement("canvas");c.width=1088;c.height=1654;
+   const g=c.getContext("2d");
+   g.drawImage(card,0,0);
+   const seal=g.getImageData(862,743,144,144).data;
+   // The former satellite stars should now reveal the bright rosette.
+   for(const [x,y] of [[966,770],[902,860]]){
+    const rgb=g.getImageData(x,y,1,1).data;
+    if(Math.max(rgb[0],rgb[1],rgb[2])<105)throw Error("unexpected satellite star");
+   }
+   const qr=g.getImageData(582,1050,444,444).data;
+   g.drawImage(poster,-68,-261);
+   const printedSeal=g.getImageData(862,743,144,144).data;
+   if(seal.some((v,i)=>v!==printedSeal[i]))throw Error("sticker was covered by foil");
+   const result=g.getImageData(582,1050,444,444).data;
+   const mismatch=qr.findIndex((v,i)=>v!==result[i]);
+   if(mismatch>=0)throw Error("QR mismatch at "+mismatch+" "+qr[mismatch]+" vs "+result[mismatch]);
+   // Probe the final composited layer so this checks the actual clipping.
+   g.clearRect(0,0,c.width,c.height);TicketArt.laminate(c,.67,.68);
+   const a=(x,y)=>g.getImageData(x,y,1,1).data[3];
+   return !a(16,2)&&!a(16,1652)&&!a(5,1017)&&!a(1083,1017)&&!a(804,1272)&&!a(934,815)&&!a(834,815)&&a(150,150)&&a(150,1200);
+  }),"film follows the edge and leaves the sticker and QR clear");
   await page.mouse.move(x+62,y);await page.mouse.down();await page.mouse.move(x-63,y,{steps:6});await page.mouse.up();
   await page.tap("#ticketArt");
   assert(await page.isVisible("#ticketArt")&&await page.isVisible("#copy"));
   assert(await facing()>.94,"tap and swipe never turn over");
   await page.mouse.move(5,5);await page.waitForTimeout(430);
   assert.equal(await facing(),1,"returns to flat");
+  assert(await sealLight.isHidden(),"sticker returns to its printed reflection");
+  const flatReflection=()=>page.locator("#prism").evaluate(c=>{
+   const sample=document.createElement("canvas");sample.width=64;sample.height=96;
+   sample.getContext("2d").drawImage(c,0,0,sample.width,sample.height);
+   return sample.toDataURL();
+  });
+  const atRest=await flatReflection();
+  const current=await paper.boundingBox();
+  await page.mouse.move(current.x+current.width/2,current.y+current.height/2);
+  await page.waitForTimeout(360);
+  assert.equal(await facing(),1,"hover at centre leaves the ticket flat");
+  assert(atRest===await flatReflection(),"light depends on angle, not hover state");
   const inspect=()=>page.evaluate(()=>{
    const img=document.querySelector('#ticketArt'),c=document.createElement('canvas');
    c.width=img.naturalWidth;c.height=img.naturalHeight;
@@ -175,7 +271,7 @@ const config=(...events)=>({v:1,events});
   await print();await tear();await shot('small');
   const quiet=await sample();
   await page.mouse.move(85,180);await page.waitForTimeout(120);
-  assert(quiet===await sample()&&await facing()===1,"reduced motion");
+  assert(quiet===await sample()&&await facing()===1&&await sealLight.isHidden(),"reduced motion");
   await page.click('#copy');
   assert(await page.isVisible('#fallback'));assert.equal(JSON.parse(await page.inputValue('#json')).ticket,c.ticket);
   await page.setViewportSize({width:390,height:844});
@@ -187,6 +283,8 @@ const config=(...events)=>({v:1,events});
   await print();assert.deepEqual(await inspect(),art);await tear();
   await page.click('#back');await page.selectOption('#event','BLUE');
   await print();await tear();
+  const flat=await bevel();
+  assert(flat<1300&&engraved>flat+300,"emboss follows the artwork without grain on a flat banner");
   const blue=await inspect();
   for(const color of blue.slice(2,5))assert.deepEqual(color,[20,107,145],'square image center crop');
   assert.equal(JSON.parse(await page.inputValue('#json')).event,'BLUE');

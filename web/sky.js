@@ -1,7 +1,7 @@
 "use strict";
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
-(()=>{
-  const canvas=document.getElementById("rays"),ctx=canvas.getContext("2d");
+function renderSky(canvas,live=false){
+  const ctx=canvas.getContext("2d");
   if(!ctx)return;
   const field=document.createElement("canvas"),base=field.getContext("2d");
   const bands=[[.13,.056,.36],[.22,.016,.32],[.27,.006,.3],[.34,.075,.68],
@@ -9,8 +9,8 @@ const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
     [.76,.016,.51],[.81,.034,.48],[.9,.02,.35]];
   let w,h,scale,dots=[],frame=0,last=0,time=0,point=null,pulses=[];
   function fit(){
-    w=Math.max(1,innerWidth);h=Math.max(1,innerHeight);
-    scale=Math.min(devicePixelRatio||1,1.75,Math.sqrt(2100000/(w*h)));
+    w=live?Math.max(1,innerWidth):408;h=live?Math.max(1,innerHeight):408*16/9;
+    scale=live?Math.min(devicePixelRatio||1,1.75,Math.sqrt(2100000/(w*h))):3;
     canvas.width=field.width=Math.ceil(w*scale);
     canvas.height=field.height=Math.ceil(h*scale);
     ctx.setTransform(scale,0,0,scale,0,0);
@@ -99,6 +99,11 @@ const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
     if(e.type==="pointerdown")pulses=[...pulses.slice(-2),{...point,start:time}];
   }
   function leave(){point=null}
+  if(!live){
+    fit();
+    ctx.resetTransform();ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";
+    return;
+  }
   addEventListener("pointermove",aim,{passive:true});
   addEventListener("pointerdown",aim,{passive:true});
   addEventListener("pointerup",e=>{if(e.pointerType!=="mouse")leave()},{passive:true});
@@ -108,4 +113,5 @@ const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   document.addEventListener("visibilitychange",run);
   reducedMotion.addEventListener?.("change",run);
   fit();run();
-})();
+}
+renderSky(document.getElementById("rays"),true);

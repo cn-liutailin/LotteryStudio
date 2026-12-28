@@ -6,7 +6,11 @@ var source_hash := ""
 var encoding := "UTF-8"
 
 
-func load_file(path: String) -> String:
+var sheets:=[]
+var excel
+func load_file(path: String, sheet:=0) -> String:
+	sheets=[]
+	excel=null
 	headers.clear()
 	rows.clear()
 	source_hash=""
@@ -16,9 +20,23 @@ func load_file(path: String) -> String:
 		return "请检查文件是否存在并包含数据"
 	if file.get_length() > 32000000:
 		return "文件超过 32 MB，请仅导出本场数据"
+	if path.get_extension().to_lower()=="xlsx":
+		excel=preload("res://core/xlsx.gd").new()
+		var err:String=excel.open(path,file)
+		if err.is_empty():
+			sheets=excel.sheets.keys()
+			err=excel.read_sheet(sheet)
+		excel.zip.close()
+		excel.shared.clear()
+		if err: return err
+		encoding="XLSX"
+		headers=excel.records.pop_front()
+		rows=excel.records
+		source_hash=FileAccess.get_sha256(path)
+		return ""
 	# Keep the original file untouched and hash its bytes, not the converted stream.
 	if OS.get_name()=="Windows" and file.get_buffer(3)!=PackedByteArray([239,187,191]):
-		var exe:=preload("res://ui/camera.gd").helper_path()
+		var exe:=preload("res://core/platform_paths.gd").helper_path()
 		var output:=[]
 		if not FileAccess.file_exists(exe) or OS.execute(exe,["--csv",ProjectSettings.globalize_path(path).simplify_path()],output,false,false)!=0:
 			return "无法检测 CSV 编码，请检查 camera 组件或另存为带 BOM 的 UTF-8 CSV。"
@@ -56,6 +74,7 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 	var conflicts := {}
 	for i in rows.size():
 		var row = rows[i]
+		var line_no:int=excel.lines[i] if excel else i+2
 		var reason := ""
 		var c
 		if row.size() != headers.size():
@@ -65,7 +84,12 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 			# Normalize only the outer delimiters, never values inside the credential.
 			if s.begins_with("｛"): s="{"+s.substr(1)
 			if s.ends_with("｝"): s=s.left(-1)+"}"
-			var submitted := Codec.time_text(row[time_col])
+			var raw:String=row[time_col]
+			if excel and excel.numeric_rows[i].has(time_col):
+				var days:=raw.to_float()
+				if days>=0 and days<2958466:
+					raw=Time.get_datetime_string_from_unix_time(roundi((days-excel.epoch)*86400),true)
+			var submitted := Codec.time_text(raw)
 			if submitted.is_empty():
 				reason = "平台时间无法解析"
 			elif submitted < cfg.start or submitted > cfg.end:
@@ -77,7 +101,7 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 				c = json.data if json.parse(s) == OK else null
 				reason = Codec.validate(c,cfg) if c is Dictionary else "凭证格式错误，请核对凭证列和完整的 JSON 内容"
 		if not reason.is_empty():
-			result.rejected.append([i+2,reason])
+			result.rejected.append([line_no,reason])
 			continue
 		var p := Codec.participant(c)
 		if seen.has(p.id):
@@ -85,12 +109,12 @@ func process(cfg: Dictionary, credential_col: int, time_col: int) -> Dictionary:
 				conflicts[p.id] = true
 			else:
 				result.duplicates += 1
-				result.rejected.append([i+2,"学工号重复，保留首条有效凭证"])
+				result.rejected.append([line_no,"学工号重复，保留首条有效凭证"])
 				continue
 		else:
 			seen[p.id] = p
 			p.lines = []
-		seen[p.id].lines.append(i+2)
+		seen[p.id].lines.append(line_no)
 	var shorts := {}
 	var long_codes := {}
 	for p in seen.values():

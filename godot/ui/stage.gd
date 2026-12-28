@@ -1,13 +1,15 @@
 extends Control
 ## Both views receive the same public show state. Only published names, masked IDs and ticket numbers are shown.
+const Timing = preload("res://ui/reveal_timing.gd")
+const POP = Timing.POP
+const SHOW_NAMES = Timing.SHOW_NAMES
+const SETTLED = Timing.SETTLED
 const Machine = preload("res://ui/capsule_machine.tscn")
 const INK := Color("392560")
 const GOLD := Color("ffe580")
 const PINK := Color("f59bc5")
 const MINT := Color("94ead0")
 const SKY := Color("a4d1ff")
-const PAPER := Color("fffaef")
-const LAV := Color("d7c3ff")
 const THEMES := [[PINK,Color("ffeff6"),Color("f9d6ea")],[SKY,Color("eaf5ff"),Color("cee5fc")],[MINT,Color("e6faf4"),Color("c9eee5")]]
 const DeviceType = preload("res://ui/device_type.gd")
 # Resolve a supersampled 3D texture only. Labels and QR are on a separate native canvas.
@@ -28,7 +30,6 @@ void fragment() {
 var backdrop:=Control.new()
 var toy:=TextureRect.new()
 var center:=Vector2.ZERO
-var ratio:=1.0
 var canvas_transform:=Transform2D.IDENTITY
 var view := {}
 var font: SystemFont
@@ -38,7 +39,11 @@ var w:=1600.0
 var cx:=800.0
 var layer:SubViewport
 var machine
-var particles:=[]
+var effects:=preload("res://ui/five_star.gd").new()
+var winners:=preload("res://ui/winner_reveal.gd").new()
+var stars:=preload("res://ui/star_atlas.gd").new()
+var cabinet_view:=SubViewport.new()
+var captured_at:=-1.
 var age:=-1.0
 var skin:=0
 var still:=false
@@ -58,10 +63,6 @@ func _ready():
 	ticket_font.hinting=font.hinting
 	# QR uses one source pixel per sample. No smoothing is applied to its modules.
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=1703
-	for i in 82:
-		particles.append(Vector3(rng.randf(),rng.randf(),rng.randf()))
 	layer=SubViewport.new()
 	layer.name="ToyView"
 	layer.transparent_bg=true
@@ -72,7 +73,24 @@ func _ready():
 	add_child(layer)
 	machine=Machine.instantiate()
 	layer.add_child(machine)
-	for plate in [backdrop,toy]:
+	add_child(stars)
+	stars.setup(machine)
+	# A single exposure of the original machine stays behind the hero.
+	# Reuse its 3D world. No readback, duplicated models or full-resolution blur passes.
+	cabinet_view.name="CabinetFocus"
+	cabinet_view.size=Vector2i(576,576)
+	cabinet_view.msaa_3d=Viewport.MSAA_2X
+	cabinet_view.transparent_bg=true
+	cabinet_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	layer.add_child(cabinet_view)
+	var lens:=Camera3D.new()
+	lens.projection=Camera3D.PROJECTION_ORTHOGONAL
+	lens.size=machine.lens.size
+	lens.transform=machine.lens.transform
+	lens.cull_mask=machine.CABINET
+	cabinet_view.add_child(lens)
+	effects.setup(cabinet_view.get_texture())
+	for plate in [backdrop,effects,toy]:
 		plate.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		plate.show_behind_parent=true
 		plate.visible=false
@@ -95,6 +113,10 @@ func sync_frame(clock:float):
 	var active:bool=is_visible_in_tree() and not view.is_empty() and not view.get("black",false) and size.x>0 and size.y>0
 	if not active:
 		backdrop.hide()
+		effects.hide()
+		stars.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		cabinet_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		captured_at=-1.
 		toy.hide()
 		layer.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		if previous!="off":
@@ -107,7 +129,9 @@ func sync_frame(clock:float):
 	age=-1.0
 	if view.mode=="result":
 		age=10.0 if still or view.get("skip",false) else maxf(0.0,now-view.t)
-	var settled:=age>=2.25 and now-float(view.get("item_t",-1.0))>=0.22
+	var count:int=view.get("recipients",[]).size()
+	var end_time:=Timing.SINGLE_SETTLED if count==1 else SETTLED
+	var settled:=age>=end_time and now-float(view.get("item_t",-1.0))>=Timing.STEP_TIME
 	var idle:bool=still or view.mode=="join" or settled
 	var signature:=str([view.mode,skin,view.get("title"),view.get("item_name"),view.get("hint"),view.get("t"),view.get("offset"),view.get("qr"),view.get("footer"),view.get("recipients"),view.get("single"),view.get("total"),view.get("practice"),idle])
 	if idle and signature==previous:
@@ -117,15 +141,25 @@ func sync_frame(clock:float):
 	w=minf(2440,size.x/sc)
 	cx=w/2.0
 	origin=(size-Vector2(w,900)*sc)*0.5
-	var move:=smoothstep(1.39,1.80,age)
 	center=Vector2(cx,440)
-	ratio=0.84*(1.0-0.25*move)
+	effects.sample_at(age,origin,w,sc)
+	stars.sample_at(age,count,sc*get_screen_transform().get_scale().x)
+	if effects.visible and captured_at!=view.t:
+		cabinet_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+		captured_at=view.t
+	elif not effects.visible:
+		cabinet_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		captured_at=-1.
 	backdrop.show()
 	backdrop.queue_redraw()
-	toy.visible=view.mode!="join" and move<1.0
-	toy.modulate.a=1.0-move
-	toy.size=Vector2.ONE*659.0*ratio*sc
-	toy.position=origin+center*sc-toy.size*0.5
+	toy.visible=view.mode!="join" and age<SHOW_NAMES
+	var shell_fade:=smoothstep(POP+.60*Timing.THROW,Timing.REWARD,age)
+	toy.modulate.a=1.-shell_fade if age<Timing.REWARD else 1.-smoothstep(SHOW_NAMES-.19,SHOW_NAMES,age)
+	# Grow the render area during the throw so neither shell hits the texture edge.
+	var room:=1.+.85*smoothstep(Timing.CRACK,POP,age)
+	machine.lens.size=6.28*room
+	toy.size=Vector2.ONE*659.*.84*room*sc
+	toy.position=origin+center*sc-toy.size*.5
 	if view.mode!="join":
 		machine.update_show(now,view.mode=="charge",age,skin,still)
 	if toy.visible:
@@ -157,23 +191,10 @@ func _word(text:String,p:Vector2,fs:int,col:Color,limit:float,face:Font=null):
 	var baseline:=(face.get_ascent(pixel_size)-face.get_descent(pixel_size))*0.5
 	var at:=(canvas_transform*p+Vector2(-extent/2,baseline)).round()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if effects.level>.01:
+		draw_string_outline(face,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixel_size,maxi(1,roundi(3*sc)),Color(INK,.62*effects.level))
 	draw_string(face,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixel_size,col)
 	draw_set_transform_matrix(canvas_transform)
-
-func _box(r:Rect2,bg:Color,radius:int,ink:=4,drop:=0):
-	var sb:=StyleBoxFlat.new()
-	sb.set_corner_radius_all(radius)
-	sb.bg_color=bg
-	sb.border_color=INK
-	sb.set_border_width_all(ink)
-	sb.corner_detail=26
-	sb.anti_aliasing=true
-	sb.anti_aliasing_size=clampf(1.0/sc,0.34,2.5)
-	if drop>0:
-		sb.bg_color=INK
-		draw_style_box(sb,Rect2(r.position+Vector2(0,drop),r.size))
-		sb.bg_color=bg
-	draw_style_box(sb,r)
 
 # Godot applies the canvas scale to its antialiasing fringe. Project paths first
 # so the feather around a medal or star stays one output pixel at 4K.
@@ -183,96 +204,49 @@ func _disc(surface:Control,at:Vector2,radius:float,col:Color,stroke:=0.0):
 	surface.draw_circle(tr*at,radius*sc,col,stroke==0,-1.0 if stroke==0 else maxf(1,stroke*sc),true)
 	surface.draw_set_transform_matrix(tr)
 
-func _spark(surface:Control,at:Vector2,r:float,color:Color,angle:=0.0,points:=4,stroke:=3.0):
-	var vertices:=PackedVector2Array()
-	for i in points*2:
-		var rad:=r*(1.0 if i%2==0 else (0.34 if points==4 else 0.56))
-		vertices.append(at+Vector2.from_angle(angle-PI/2+i*PI/points)*rad)
-	var tr:=canvas_transform if surface==self else Transform2D(0.0,Vector2.ONE*sc,0.0,origin)
-	vertices=tr*vertices
-	surface.draw_set_transform_matrix(Transform2D.IDENTITY)
-	surface.draw_colored_polygon(vertices,color)
-	if stroke>0:
-		vertices.append(vertices[0])
-		surface.draw_polyline(vertices,INK,maxf(0.8,stroke*sc),true)
-	surface.draw_set_transform_matrix(tr)
-
 func _intro():
-	var mid:=Vector2(cx,494)
-	_box(Rect2(mid-Vector2.ONE*325,Vector2.ONE*650),Color.WHITE,38,4,9)
-	for side in [-1,1]:
-		var at:=mid+Vector2(side*392,-165)
-		_spark(self,at,32,GOLD,side*0.13)
-		_spark(self,at+Vector2(side*40,38),13,THEMES[skin][0],0,4,2.5)
-		_spark(self,mid+Vector2(side*381,193),19,THEMES[skin][0],0.25)
-	var pixels:=roundf(598*sc)
-	var square:=Rect2((origin+mid*sc-Vector2.ONE*pixels/2).round(),Vector2.ONE*pixels)
+	# The generator supplies one pixel per module, including four white modules.
+	# Repaint just the quiet zone as a single rounded sheet at native resolution.
+	var modules:float=view.qr.get_width()
+	var unit:=maxf(1.,roundf(570.*sc/modules))
+	var edge:=unit*modules
+	var mid:=origin+Vector2(cx,484)*sc
+	var square:=Rect2((mid-Vector2.ONE*edge*.5).round(),Vector2.ONE*edge)
+	var sheet:=StyleBoxFlat.new()
+	sheet.bg_color=Color.WHITE
+	sheet.set_corner_radius_all(roundi(minf(26.*sc,unit*3.)))
+	sheet.corner_detail=16
+	sheet.border_color=Color("d5cbea")
+	var stroke:=maxi(1,roundi(2.*sc))
+	sheet.set_border_width_all(stroke)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	draw_texture_rect(view.qr,square,false)
+	draw_style_box(sheet,square.grow(stroke))
+	var source:=Rect2(Vector2.ZERO,Vector2.ONE*modules).grow(-4.)
+	draw_texture_rect_region(view.qr,square.grow(-4.*unit),source)
 	_transform()
 
 func _draw_backdrop():
 	if view.is_empty() or view.get("black",false): return
 	backdrop.draw_rect(Rect2(Vector2.ZERO,size),Color.BLACK)
 	backdrop.draw_set_transform(origin,0.0,Vector2.ONE*sc)
-	var time:=0.0 if still else now
-	var colors:Array=THEMES[skin]
 	backdrop.draw_rect(Rect2(0,0,w,900),Color("faf8ff"))
-	if view.mode=="join" or age>=1.8: return
-	var fade:=1.0-smoothstep(1.39,1.80,age)
-	if fade<1:
-		_disc(backdrop,center,291*ratio,Color(colors[1],fade))
-		return
-	var radius:=291.0*ratio
-	_disc(backdrop,center,radius+22*ratio,colors[1],5)
-	_disc(backdrop,center,radius,colors[1])
-	for side in [-1,1]:
-		var f:float=sin(time*1.6+side)
-		var a:=center+Vector2(side*radius*0.96,-radius*0.49+10*f)
-		_spark(backdrop,a,33*ratio,GOLD,side*0.18+f*0.07,4,3.8*ratio)
-		_spark(backdrop,a+Vector2(side*44,30)*ratio,11*ratio,colors[0],0.0,4,2.5*ratio)
-		var b:=center+Vector2(side*radius*0.88,radius*0.42-6*f)
-		for i in 3:
-			var v:=Vector2.from_angle((i-1)*0.56+0.1)
-			v.x*=side
-			backdrop.draw_line(b+v*24*ratio,b+v*(56-absf(i-1)*12)*ratio,INK,6.5*ratio,true)
-		_spark(backdrop,center+Vector2(side*radius*0.74,radius*0.83+4*f),14*ratio,MINT if side<0 else LAV,0.26,5,2.5*ratio)
-		_disc(backdrop,center+Vector2(side*radius*1.26,-18+f*12),9*ratio,colors[0])
-		_disc(backdrop,center+Vector2(side*radius*1.26,-18+f*12),9*ratio,INK,3*ratio)
-
-	if view.mode!="join":
-		var foot:=center+Vector2(0,303*ratio)
-		# Soft elliptical shadow defined analytically in canvas space.
-		backdrop.draw_set_transform(origin+foot*sc,0,Vector2(202,23)*ratio*sc)
-		for i in range(18,0,-1):
-			backdrop.draw_circle(Vector2.ZERO,i/18.0,Color(INK,0.014),true)
-
-func _ribbons(time:float,progress:float):
-	for i in particles.size():
-		var s:Vector3=particles[i]
-		var life:=progress*(0.7+s.z*0.49)-0.28*s.y
-		if life<=0 or life>1:
-			continue
-		var side:=1 if i%2==0 else -1
-		var p:=Vector2(cx+side*(80+s.x*cx)*(1.0-exp(-5.0*life)),440-(350+520*s.z)*sin(PI*life)+life*580)
-		var tint:Color=[PINK,MINT,GOLD,SKY,LAV][i%5]
-		if absf(p.x-cx)<150 and time<1.75:
-			continue
-		if i%7==0:
-			_spark(self,p,16,tint,time*3.0+i,5,2)
-		else:
-			draw_line(p,p+Vector2.from_angle(time*4+i)*19,tint,8,true)
+	if view.mode=="join" or age>=Timing.LAUNCH: return
+	# Only the contact shadow remains on the idle stage.
+	var foot:=center+Vector2(0.,254.)
+	backdrop.draw_set_transform(origin+foot*sc,0,Vector2(174,18)*sc)
+	for i in range(18,0,-1):
+		backdrop.draw_circle(Vector2.ZERO,i/18.0,Color(INK,.014),true)
 
 # Numeric values use a fixed-width face, even when a short ticket needs a suffix.
-func _detail(label:String,value:String,at:Vector2,width:float,fs:int):
-	_word(label,at-Vector2(width*0.337,0),roundi(fs*0.72),Color("766791"),width*0.32)
-	_word(value,at+Vector2(width*0.18,0),fs,Color("564174"),width*0.64,ticket_font)
+func _detail(label:String,value:String,at:Vector2,width:float,fs:int,alpha:=1.):
+	_word(label,at-Vector2(width*0.337,0),roundi(fs*0.72),Color("766791",alpha),width*0.32)
+	_word(value,at+Vector2(width*0.18,0),fs,Color("564174",alpha),width*0.64,ticket_font)
 
 # Split long names at a natural break if possible, without truncating either half.
-func _winner_name(text:String,at:Vector2,fs:int,room:float,line_height:float):
+func _winner_name(text:String,at:Vector2,fs:int,room:float,line_height:float,alpha:=1.):
 	var extent:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
 	if extent<=room*1.48:
-		_word(text,at,fs,INK,room)
+		_word(text,at,fs,Color(INK,alpha),room)
 		return
 	var middle:=ceili(text.length()*0.5)
 	var split:=middle
@@ -286,79 +260,8 @@ func _winner_name(text:String,at:Vector2,fs:int,room:float,line_height:float):
 	var widest:=maxf(font.get_string_size(a,HORIZONTAL_ALIGNMENT_LEFT,-1,100).x,font.get_string_size(b,HORIZONTAL_ALIGNMENT_LEFT,-1,100).x)
 	var px:=clampi(floori(100.0*room/maxf(1,widest)),1,roundi(line_height*0.82))
 	var offset:=Vector2(0,px*0.61)
-	_word(a,at-offset,px,INK,room)
-	_word(b,at+offset,px,INK,room)
-
-func _spotlight(person:Dictionary,rise:float):
-	if view.get("single",false):
-		_word("第 %d 位   /   共 %d 位"%[view.offset+1,view.total],Vector2(cx,249+rise),33,Color("715c95"),w-120)
-	if person.is_empty():
-		_word("已取消",Vector2(cx,450+rise),100,Color("896787"),w-160)
-		return
-	var span:=minf(1050,w*0.84)
-	_winner_name(person.name,Vector2(cx,423+rise),162,w*0.84,118)
-	var mid:=Vector2(cx,620+rise)
-	_box(Rect2(mid-Vector2(span/2,54),Vector2(span,108)),Color.WHITE,32,0)
-	draw_line(mid-Vector2(0,26),mid+Vector2(0,26),Color("e2daef"),3)
-	_detail("学工号","******"+person.tail,mid-Vector2(span*0.25,0),span*0.43,47)
-	_detail("幸运号码",person.ticket,mid+Vector2(span*0.25,0),span*0.43,47)
-
-func _winner_cell(person:Dictionary,cell:Vector2,index:int,wide:bool):
-	if person.is_empty():
-		_word("已取消",Vector2.ZERO,roundi(cell.y*0.42),Color("896787"),cell.x*0.8)
-		return
-	if wide:
-		var badge:=Vector2(-cell.x*0.421,0)
-		var r:=minf(24,cell.y*0.22)
-		_disc(self,badge,r,THEMES[skin][2])
-		_word("%02d"%index,badge,roundi(r),INK,r*1.65)
-		_winner_name(person.name,Vector2(-cell.x*0.19,0),roundi(cell.y*0.53),cell.x*0.35,cell.y*0.43)
-		draw_line(Vector2(cell.x*0.018,-cell.y*0.26),Vector2(cell.x*0.018,cell.y*0.26),Color("e8e0f4"),2)
-		var p:=Vector2(cell.x*0.254,0)
-		var space:=cell.x*0.414
-		var fs:=roundi(cell.y*0.25)
-		_detail("学工号","******"+person.tail,p-Vector2(0,cell.y*0.174),space,fs)
-		_detail("幸运号码",person.ticket,p+Vector2(0,cell.y*0.174),space,fs)
-	else:
-		_word(person.name,Vector2(0,-cell.y*0.164),roundi(cell.y*0.466),INK,cell.x*0.91)
-		var line_y:=cell.y*0.26
-		var fs:=roundi(cell.y*0.217)
-		var line_w:=minf(cell.x*0.94,fs*13.5)
-		_word("尾号 "+person.tail,Vector2(-line_w*0.308,line_y),fs,Color("78658f"),line_w*0.36)
-		_word(person.ticket,Vector2(line_w*0.196,line_y),fs,Color("58457c"),line_w*0.56,ticket_font)
-
-func _winners():
-	var n:int=view.recipients.size()
-	if n==0 or age<1.8: return
-	var rise:=32.0*(1.0-smoothstep(1.8,2.16,age))
-	if n==1:
-		if not still and view.has("item_t"):
-			rise+=18.0*(1.0-smoothstep(0,0.20,now-float(view.item_t)))
-		_spotlight(view.recipients[0],rise)
-		return
-	var wide:=n<=10
-	var columns:=1 if n<=4 else 2
-	if not wide: columns=clampi(ceili(sqrt(n*w/900.0/2.85)),3,10)
-	var rows:=ceili(n/float(columns))
-	var cw:=minf(w*0.89/columns,845 if columns==1 else 696)
-	var ch:=minf(604.0/rows,190)
-	var cell:=Vector2(cw-minf(26,cw*0.048),ch*(0.864 if wide else 0.905))
-	var face:=StyleBoxFlat.new()
-	face.set_corner_radius_all(roundi(minf(23,cell.y*0.2)))
-	face.corner_detail=18
-	face.bg_color=Color.WHITE
-	face.set_border_width_all(2 if wide else 1)
-	face.border_color=Color("e6def6")
-	face.anti_aliasing_size=clampf(1.0/sc,0.4,2.0)
-	for i in n:
-		var row:=floori(i/float(columns))
-		var count:=mini(columns,n-row*columns)
-		var x:=cx+(i%columns-(count-1)*0.5)*cw
-		var y:=(479.0 if view.hint.is_empty() and view.footer.is_empty() else 461.0)+(row-(rows-1)*0.5)*ch+rise
-		_transform(Vector2(x,y))
-		draw_style_box(face,Rect2(-cell*0.5,cell))
-		_winner_cell(view.recipients[i],cell,view.offset+i+1,wide)
-	_transform()
+	_word(a,at-offset,px,Color(INK,alpha),room)
+	_word(b,at+offset,px,Color(INK,alpha),room)
 
 func _draw():
 	if size.x<1 or size.y<1 or view.is_empty() or view.get("black",false) or not layer or not backdrop.visible:
@@ -368,20 +271,27 @@ func _draw():
 	if view.mode=="join":
 		_intro()
 	elif view.mode=="result":
-		if age>1.03 and age<1.8:
-			_ribbons(age,(age-1.03)/0.77)
-		_winners()
+		if effects.visible:
+			_transform(effects.focus)
+			effects.foreground(self)
+			_transform()
+		if age>=Timing.REWARD and not view.recipients.is_empty():
+			winners.layout(w,view.recipients.size(),479. if view.hint.is_empty() and view.footer.is_empty() else 461.)
+			winners.draw(self)
+	var white_mix:=float(effects.level>=.54)
+	var title_color:=INK.lerp(Color.WHITE,white_mix)
+	var detail_color:=Color("654d89").lerp(Color("f5f0ff"),white_mix)
 	var item:String=view.get("item_name","")
 	if item.is_empty():
-		_word(view.title,Vector2(cx,95),70 if view.mode=="join" else 56,INK,w-410)
+		_word(view.title,Vector2(cx,110 if view.mode=="join" else 95),60 if view.mode=="join" else 56,title_color,w-410)
 	else:
-		_word(view.title,Vector2(cx,64),52,INK,w-410)
-		_word(item,Vector2(cx,121),35,Color("654d89"),w-410)
+		_word(view.title,Vector2(cx,64),52,title_color,w-410)
+		_word(item,Vector2(cx,121),35,detail_color,w-410)
 	if view.practice:
-		_word(view.get("practice_label","彩排模式"),Vector2(108,92),23,Color("856fa5"),150)
+		_word(view.get("practice_label","彩排模式"),Vector2(108,92),23,Color("856fa5").lerp(Color("e4d9ff"),white_mix),150)
 	var hint:String=view.hint
 	if age>=0:
-		if age<1.8: hint="正在揭晓"
+		if age<SHOW_NAMES: hint="正在揭晓"
 		elif not view.footer.is_empty(): hint=view.footer
 	if not hint.is_empty():
-		_word(hint,Vector2(cx,813),31 if age>=1.8 else 38,Color("654d89"),w-160)
+		_word(hint,Vector2(cx,813),31 if age>=SHOW_NAMES else 38,detail_color,w-160)

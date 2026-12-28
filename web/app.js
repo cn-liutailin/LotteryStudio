@@ -1,5 +1,7 @@
 "use strict";
 const el=id=>document.getElementById(id);
+const currentYear=new Date().getFullYear();
+el("year").textContent=currentYear;
 const local=location.protocol==="file:";
 let list=[],ticket=null,busy=false,copied=false;
 const current=()=>list[el("event").selectedIndex];
@@ -102,7 +104,9 @@ async function load(){
 function refresh(){
   const e=current();
   if(!e)return;
+  el("year").textContent=/^\d{4}-\d\d-\d\d$/.test(e.event_date)?e.event_date.slice(0,4):currentYear;
   const state=Lottery.status(e),soon=state==="尚未开始";
+  if(state!=="开放报名"&&el("survey").open){Registration.reset();el("copyState").textContent=state;}
   el("state").textContent=state+"  ·  "+(soon?e.start:e.end).slice(0,16)+(soon?" 开始":" 截止")+"（北京时间）";
   el("issue").disabled=busy||state!=="开放报名";
 }
@@ -112,7 +116,7 @@ el("form").oninput=ev=>{
   if(ev.target!==el("verified")) el("verified").checked=false;
 };
 
-let playing=null, timer=0, audio=null, sound=false, phase="form";
+let playing=null, timer=0, audio=null, sound=true, phase="form";
 function phaseTo(next,label){
   phase=next;
   document.body.dataset.phase=phase;
@@ -130,9 +134,7 @@ function focusOn(id){
   el(id).focus({preventScroll:true});
 }
 // Optional, locally synthesized motor pulses and a short paper rip.
-el("sound").onclick=()=>{
-  sound=!sound;
-  if(!sound&&playing)playing.stop();
+function enableAudio(){
   try{
     if(sound){
       audio ??= new (window.AudioContext||window.webkitAudioContext)();
@@ -140,6 +142,11 @@ el("sound").onclick=()=>{
     }
   }catch{sound=false;el("sound").hidden=true}
   el("sound").setAttribute("aria-pressed",String(sound));
+}
+el("sound").onclick=()=>{
+  sound=!sound;
+  if(!sound&&playing)playing.stop();
+  enableAudio();
   if(sound)foley("on");
 };
 function foley(action){
@@ -173,7 +180,7 @@ function showTicket(){
   el("tear").hidden=false;
   el("clue").textContent="正在打印…";
   phaseTo("printing","PRINT");
-  say("正在打印纪念票根");
+  say("正在抽取幸运号码");
   if(!reducedMotion.matches)foley("motor");
   step(1970,()=>{
     phaseTo("attached","TEAR");
@@ -192,6 +199,7 @@ function detach(){
   foley("tear");
   step(590,()=>{
     phaseTo("free","DONE");
+    Pass.reveal();
     el("tear").hidden=true;
     el("actions").hidden=false;
     say("票根已撕下。"+el("next").textContent);
@@ -212,6 +220,7 @@ el("form").onsubmit=async ev=>{
   const e=current();
   if(!e||Lottery.status(e)!=="开放报名")return refresh();
   const input={name:el("name").value,id:el("id").value};
+  enableAudio();
   busy=true;
   el("err").textContent="";
   el("event").disabled=el("name").readOnly=el("id").readOnly=el("verified").disabled=true;
@@ -235,9 +244,14 @@ el("form").onsubmit=async ev=>{
     el("json").value=JSON.stringify(d);
     const img=el("ticketArt");
     img.src=TicketArt.print(e,ticket,code,art);
+    Pass.rest();
     if(img.decode)await img.decode();
     if(Lottery.status(e)!=="开放报名")throw Error("报名已截止，请联系工作人员。");
     el("manual").href=e.form_url;
+    if(e.wjx_activity){
+      el("copyLabel").textContent="复制凭证并填写问卷";
+      el("go").textContent="仅复制凭证";
+    }
     el("saveState").textContent=code?"":"二维码未生成，请保存票根，兑奖时可手动查号。";
     document.activeElement?.blur();
     window.scrollTo(0,0);
@@ -250,7 +264,7 @@ el("form").onsubmit=async ev=>{
     el("ticketArt").removeAttribute("src");
     el("err").textContent=err.message||"打印失败，请重试。";
   }finally{
-    el("issueLabel").textContent="打印纪念票根";
+    el("issueLabel").textContent="抽取幸运号码";
     busy=false;
     el("event").disabled=el("name").readOnly=el("id").readOnly=el("verified").disabled=false;
     refresh();
@@ -258,9 +272,12 @@ el("form").onsubmit=async ev=>{
 };
 el("back").onclick=()=>{
   Pass.reset();
+  el("poster").hidden=true;
+  el("poster").removeAttribute("src");
   for(const id of ["title","number","suffix","person","saveState"])el(id).textContent="";
   clearTimeout(timer);
   ticket=null;
+  Registration.reset();
   copied=false;
   el("actions").classList.remove("copied");
   el("copyLabel").textContent="复制凭证";
@@ -282,7 +299,10 @@ function openForm(){
   el("copyState").textContent="报名已截止，请联系工作人员。";
   return false;
 }
-el("manual").onclick=openForm;
+function showSurvey(){
+  return Registration.show(current(),el("json").value,openForm);
+}
+el("manual").onclick=()=>openForm()&&!showSurvey();
 async function copy(go){
   const issued=ticket;
   if(!issued||phase!=="free"||(go&&!openForm()))return;
@@ -296,7 +316,11 @@ async function copy(go){
     el("copyLabel").textContent="再次复制凭证";
     el("copyState").textContent="已复制完整凭证，请在问卷中粘贴并提交。";
     el("go").textContent="前往问卷登记 →";
-    if(go&&openForm())location.assign(current().form_url);
+    if(current().wjx_activity){
+      el("copyLabel").textContent="复制凭证并填写问卷";
+      el("go").textContent="仅复制凭证";
+    }
+    if(go&&openForm()&&!showSurvey())location.assign(current().form_url);
   }catch{
     if(ticket!==issued)return;
     copied=false;
@@ -314,14 +338,18 @@ function download(url,name) {
   document.body.append(a);a.click();a.remove();
 }
 el("go").onclick=()=>{
+  if(current().wjx_activity)return copy(false);
   if(!copied)return copy(true);
   if(openForm())el("manual").click();
 };
-el("copy").onclick=()=>copy(false);
+el("copy").onclick=()=>copy(!!current().wjx_activity);
 el("save").onclick=()=>{
   if(phase!=="free"||!ticket)return;
-  el("saveState").textContent="如未弹出下载，请长按票根保存。";
-  download(el("ticketArt").src,current().id+"_"+ticket.credential.ticket+".png");
+  const poster=el("poster");
+  if(!poster.hasAttribute("src"))poster.src=TicketArt.poster(el("ticketArt"));
+  poster.hidden=false;
+  el("saveState").textContent="如未弹出下载，请长按上方图片保存。";
+  download(poster.src,current().id+"_"+ticket.credential.ticket+".png");
 };
 TicketArt.banner();
 load();

@@ -1,6 +1,11 @@
 name: Publish ticket page
 on:
   workflow_dispatch:
+    inputs:
+      allow_empty:
+        description: "确认下线全部活动"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['web/**', '.github/workflows/deploy-pages.yml']
@@ -19,6 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate public events and assets
+        run: node tests/preflight.cjs ${{ inputs.allow_empty && '--allow-empty' || '' }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

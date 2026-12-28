@@ -1,7 +1,6 @@
 extends VBoxContainer
 ## Mounted only in the operator's redemption view. No frames enter the stage scene.
 const Codec = preload("res://core/codec.gd")
-const HELPER = "camera/LotteryCamera.exe"
 const ERRORS = {
 	"MISSING":"摄像头已断开或未找到，请插好设备后点「刷新」。",
 	"BUSY":"摄像头被占用，请关闭其他取景软件后重试。",
@@ -52,9 +51,7 @@ func setup(ui, event: String):
 	list_devices()
 
 static func helper_path() -> String:
-	if OS.has_feature("editor"):
-		return ProjectSettings.globalize_path("res://../" + HELPER).simplify_path()
-	return OS.get_executable_path().get_base_dir().path_join(HELPER)
+	return preload("res://core/platform_paths.gd").helper_path()
 
 func _launch(args: PackedStringArray, scan: bool):
 	privacy.hide()
