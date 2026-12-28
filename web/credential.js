@@ -45,7 +45,7 @@ const Lottery = (() => {
          !(period(e.start)<period(e.end)) || new URL(e.form_url).protocol!=="https:")
         throw Error("活动配置不完整，请联系工作人员。");
       if(e.feishu_field!=null && (typeof e.feishu_field!=="string"||[...e.feishu_field].length>100))
-        throw Error("飞书问题名称无效。");
+        throw Error("问卷问题名称无效。");
       seen.add(e.id);
     }
     return list.sort((a,b)=>period(b.start)-period(a.start));

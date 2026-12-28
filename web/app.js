@@ -249,8 +249,8 @@ el("form").onsubmit=async ev=>{
     el("manual").href=e.form_url;
     el("next").textContent="请将完整凭证粘贴到问卷并提交。";
     if(Registration.isFeishu(e)){
-      el("next").textContent="飞书链接将包含姓名和学工号，请勿分享。请核对预填凭证并提交，以飞书提示为准。";
-      el("copyLabel").textContent="前往飞书 · 自动填入凭证";
+      el("next").textContent="问卷链接将包含姓名和学工号，请勿分享。\n请核对预填凭证并提交，以问卷提示为准。";
+      el("copyLabel").textContent="前往问卷 · 自动填入凭证";
       el("go").textContent="手动复制凭证";
     }
     el("saveState").textContent=code?"":"二维码未生成，请保存票根，兑奖时可手动查号。";

@@ -116,6 +116,7 @@ body[data-phase=free] #ticketArt{-webkit-touch-callout:default;user-select:auto}
 #copy{min-height:50px;font-size:17px}
 .tools{display:grid;grid-template-columns:2fr 3fr;gap:10px}
 .copied #copy{background:#141c2b;color:#eef2fa;border:1px solid #677489}
+#next{white-space:pre-line}
 #next,#copyState{margin:12px 0 15px;font-size:14px;line-height:1.55}
 #copyState{color:#a0efdc}
 #back{font-size:14px;min-height:44px;color:#c3cddd;margin-top:6px}

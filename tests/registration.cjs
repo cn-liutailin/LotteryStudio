@@ -35,6 +35,9 @@ assert.equal(new URL(reg.link({...event,feishu_field:"凭证 A"},"+& #")).search
   await p.click("#issue");await p.waitForSelector("body[data-phase=attached]");
   await p.click("#tear");await p.waitForSelector("body[data-phase=free]");
   assert.equal(calls,0);
+  assert.equal(await p.innerText("#next"),"问卷链接将包含姓名和学工号，请勿分享。\n请核对预填凭证并提交，以问卷提示为准。");
+  assert.equal(await p.innerText("#copyLabel"),"前往问卷 · 自动填入凭证");
+  assert(await p.locator("#next").evaluate(e=>e.scrollWidth<=e.clientWidth));
   await p.evaluate(()=>window.deny=true);
   const opened=ctx.waitForEvent("page");
   await p.click("#copy");
